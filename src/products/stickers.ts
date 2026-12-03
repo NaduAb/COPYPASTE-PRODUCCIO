@@ -17,7 +17,8 @@ export const stickers: ProductConfig = {
   defaultSheet: 'A4',
   bleed: 0,
   gap: 4,
-  margin: 0,
+  // 10 mm libres en cada borde de la hoja (ahí van las marcas del plotter).
+  margin: 10,
   marks: 'registration',
   // Posición y tamaño de las marcas: ajustalos según tu plotter de corte.
   registration: { ...DEFAULT_REGISTRATION },
