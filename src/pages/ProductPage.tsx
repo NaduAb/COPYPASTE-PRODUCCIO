@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileDrop } from '../components/FileDrop';
 import { FileSlots, SlotView } from '../components/FileSlots';
 import { DesignPicker } from '../components/DesignPicker';
-import { Design, designFile, designFrame, getDesign } from '../lib/designs/store';
+import { Design, designFileFor, getDesign } from '../lib/designs/store';
 import { formatWindow } from '../products/polaroids';
 import { PreflightCard } from '../components/PreflightCard';
 import { SettingsPanel } from '../components/SettingsPanel';
@@ -139,13 +139,18 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
       let file: File | null = null;
       if (d) {
         try {
-          file = designFile(d, await designFrame(d));
+          file = await designFileFor(d);
         } catch (e) {
           if (!cancelled) notify(e instanceof Error ? e.message : 'No se pudo cargar el diseño.');
           return;
         }
       }
       if (cancelled) return;
+      // Si la ventana del diseño se ajustó después de elegirlo, se actualiza.
+      const win = d ? formatWindow(designWindow(d)) : '';
+      if (d && win !== settings.options.disenoVentana) {
+        setSettings((s) => ({ ...s, options: { ...s.options, disenoVentana: win } }));
+      }
       const current = slotFilesRef.current[designSlot]?.[0];
       if ((current?.name ?? null) === (file?.name ?? null)) return;
       const next = [...slotFilesRef.current];
@@ -158,12 +163,15 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [designId, designSlot]);
 
+  // La ventana se guarda en la medida del producto (el diseño puede medir 70,1 en vez de 70).
+  function designWindow(d: Design) {
+    const sx = size.w / d.w;
+    const sy = size.h / d.h;
+    return { x: d.window.x * sx, y: d.window.y * sy, w: d.window.w * sx, h: d.window.h * sy };
+  }
+
   function onSelectDesign(d: Design | null) {
-    // La ventana se guarda en la medida del producto (el diseño puede medir 70,1 en vez de 70).
-    const sx = d ? size.w / d.w : 1;
-    const sy = d ? size.h / d.h : 1;
-    const win = d ? { x: d.window.x * sx, y: d.window.y * sy, w: d.window.w * sx, h: d.window.h * sy } : null;
-    patch({ options: { ...settings.options, diseno: d?.id ?? '', disenoVentana: win ? formatWindow(win) : '' } });
+    patch({ options: { ...settings.options, diseno: d?.id ?? '', disenoVentana: d ? formatWindow(designWindow(d)) : '' } });
   }
 
   const slotViews: SlotView[] = (slotDefs ?? [])

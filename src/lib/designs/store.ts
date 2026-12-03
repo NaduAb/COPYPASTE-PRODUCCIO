@@ -15,6 +15,11 @@ export interface Design {
   h: number;
   /** Ventana de la foto, en mm desde la esquina superior izquierda. */
   window: Rect;
+  /**
+   * El marco es opaco en la ventana (trae una foto de muestra o fondo): al usarlo se le recorta
+   * ese rectángulo. Si es false, el hueco ya viene transparente (y se respetan los adornos encima).
+   */
+  punch?: boolean;
   /** Marco en PNG con el hueco transparente donde va la foto. Falta si todavía no se bajó de la nube. */
   frame?: Blob;
   /** Miniatura para elegirlo. */
@@ -66,6 +71,30 @@ export async function designFrame(d: Design): Promise<Blob> {
   return frame;
 }
 
-/** El marco como archivo, con una fecha fija para que la caché de lectura lo reconozca. */
-export const designFile = (d: Design, frame: Blob) =>
-  new File([frame], `diseno-${d.id}.png`, { type: 'image/png', lastModified: d.createdAt });
+/** El marco con el lugar de la foto recortado (para diseños opacos). */
+export async function punchedFrame(frame: Blob, d: Pick<Design, 'w' | 'h' | 'window'>): Promise<Blob> {
+  const bmp = await createImageBitmap(frame);
+  const c = document.createElement('canvas');
+  c.width = bmp.width;
+  c.height = bmp.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  const kx = c.width / d.w;
+  const ky = c.height / d.h;
+  const x0 = Math.floor(d.window.x * kx);
+  const y0 = Math.floor(d.window.y * ky);
+  g.clearRect(x0, y0, Math.ceil((d.window.x + d.window.w) * kx) - x0, Math.ceil((d.window.y + d.window.h) * ky) - y0);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('No se pudo preparar el marco.'))), 'image/png'));
+}
+
+/**
+ * El marco listo para usar, como archivo. El nombre lleva la fecha de modificación:
+ * si se ajusta la ventana, cambia el archivo y la caché de lectura no confunde versiones.
+ */
+export async function designFileFor(d: Design): Promise<File> {
+  const frame = await designFrame(d);
+  const blob = d.punch ? await punchedFrame(frame, d) : frame;
+  const stamp = d.updatedAt ?? d.createdAt;
+  return new File([blob], `diseno-${d.id}-${stamp}.png`, { type: 'image/png', lastModified: stamp });
+}

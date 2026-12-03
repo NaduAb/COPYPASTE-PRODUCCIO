@@ -245,3 +245,26 @@ button, input { font: inherit; color: inherit; }
 .cloud-user { color: #cfcfcf; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cloud-box .btn-sm { align-self: flex-start; color: #fff; border-color: #fff; background: transparent; }
 .cloud-msg { color: #ffb3dc; font-weight: 600; }
+
+/* Ajustar el lugar de la foto de un diseño */
+.window-editor { border: 0; border-radius: var(--radius); padding: 22px; max-width: min(920px, 96vw); width: 100%; }
+.window-editor::backdrop { background: rgba(17,17,17,.55); }
+.window-editor h2 { margin: 0 0 6px; font-weight: 900; font-size: 20px; }
+.we-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
+.we-stage { position: relative; height: min(70vh, 620px); max-width: 100%; margin: 0 auto; background: #fff; border: 1px solid #ccc; touch-action: none; user-select: none; }
+.we-stage img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.we-photo { position: absolute; background: linear-gradient(#b9c6cf, #8a9aa6); pointer-events: none; }
+.we-rect { position: absolute; outline: 2px solid var(--magenta); box-shadow: 0 0 0 1px #fff; cursor: move; }
+.we-handle { position: absolute; width: 16px; height: 16px; background: var(--yellow); border: 2px solid var(--black); border-radius: 50%; transform: translate(-50%, -50%); }
+.we-nw { left: 0; top: 0; cursor: nwse-resize; } .we-n { left: 50%; top: 0; cursor: ns-resize; } .we-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.we-e { left: 100%; top: 50%; cursor: ew-resize; } .we-se { left: 100%; top: 100%; cursor: nwse-resize; } .we-s { left: 50%; top: 100%; cursor: ns-resize; }
+.we-sw { left: 0; top: 100%; cursor: nesw-resize; } .we-w { left: 0; top: 50%; cursor: ew-resize; }
+.we-side { display: flex; flex-direction: column; gap: 16px; }
+.we-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.we-fields .field, .we-fields input { min-width: 0; width: 100%; }
+.window-editor { box-sizing: border-box; }
+.we-side .switch { align-items: flex-start; font-weight: 600; }
+.we-side .switch input { flex: none; }
+.design-notes { margin: 0 0 16px; padding: 10px 14px; background: #fff8c2; border: 2px solid var(--black); border-radius: 10px; list-style: none; display: flex; flex-direction: column; gap: 8px; font-weight: 700; }
+.design-notes li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 760px) { .we-body { grid-template-columns: 1fr; } }

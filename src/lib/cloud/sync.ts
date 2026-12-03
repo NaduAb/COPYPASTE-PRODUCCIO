@@ -76,7 +76,8 @@ async function pushOp(op: Op) {
     name: d.name,
     w: d.w,
     h: d.h,
-    ventana: d.window,
+    // "recortar" va dentro de la ventana para no tener que cambiar la tabla.
+    ventana: { ...d.window, recortar: !!d.punch },
     thumb: d.thumb,
     created_at: d.createdAt,
     updated_at: d.updatedAt ?? Date.now(),
@@ -100,7 +101,7 @@ interface DesignRow {
   name: string;
   w: number;
   h: number;
-  ventana: Design['window'];
+  ventana: Design['window'] & { recortar?: boolean };
   thumb: string;
   created_at: number;
   updated_at: number;
@@ -140,7 +141,8 @@ async function pull() {
       name: r.name,
       w: r.w,
       h: r.h,
-      window: r.ventana,
+      window: { x: r.ventana.x, y: r.ventana.y, w: r.ventana.w, h: r.ventana.h },
+      punch: r.ventana.recortar || undefined,
       thumb: r.thumb,
       createdAt: Number(r.created_at),
       updatedAt: Number(r.updated_at),

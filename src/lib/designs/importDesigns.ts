@@ -8,7 +8,8 @@
 //     donde no cambia nada es marco (incluidos los adornos que van ENCIMA de la foto);
 //     donde cambia, es el hueco de la foto.
 //  3. La ventana de la foto es el rectángulo que ocupa ese hueco.
-// En un PNG, el hueco ya viene transparente: solo se calcula la ventana.
+// En una imagen (PNG/JPG): si trae el hueco transparente se usa ese; si no, se busca la foto
+// de muestra (o se propone el lugar de siempre) y ese rectángulo se recorta del marco al usarlo.
 import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream } from 'pdf-lib';
 import { openPdf } from '../pdf/render';
 import { ptToMm } from '../units';
@@ -40,6 +41,8 @@ export interface ImportResult {
   designs: Design[];
   /** Páginas que no se pudieron importar, con el motivo. */
   failed: { name: string; reason: string }[];
+  /** Diseños que conviene revisar (ventana detectada o propuesta). */
+  notes: { id: string; name: string; note: string }[];
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -165,8 +168,8 @@ async function toPng(img: ImageData): Promise<Blob> {
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('No se pudo guardar el marco'))), 'image/png'));
 }
 
-/** Miniatura: el marco sobre un gris que simula la foto. */
-async function makeThumb(frame: Blob, hole: Rect | null, wMm: number, hMm: number): Promise<string> {
+/** Miniatura: el marco con un gris que simula la foto (debajo, o encima si el marco se recorta). */
+export async function makeThumb(frame: Blob, hole: Rect | null, wMm: number, hMm: number, punch = false): Promise<string> {
   const bmp = await createImageBitmap(frame);
   const W = 160;
   const H = Math.round((W * hMm) / wMm);
@@ -176,15 +179,18 @@ async function makeThumb(frame: Blob, hole: Rect | null, wMm: number, hMm: numbe
   const g = c.getContext('2d')!;
   g.fillStyle = '#fff';
   g.fillRect(0, 0, W, H);
-  if (hole) {
+  const gray = () => {
+    if (!hole) return;
     const k = W / wMm;
     const grad = g.createLinearGradient(0, hole.y * k, 0, (hole.y + hole.h) * k);
     grad.addColorStop(0, '#b9c6cf');
     grad.addColorStop(1, '#8a9aa6');
     g.fillStyle = grad;
     g.fillRect(hole.x * k, hole.y * k, hole.w * k, hole.h * k);
-  }
+  };
+  if (!punch) gray();
   g.drawImage(bmp, 0, 0, W, H);
+  if (punch) gray();
   bmp.close();
   return c.toDataURL('image/jpeg', 0.85);
 }
@@ -238,19 +244,97 @@ async function designFromPage(src: PDFDocument, index: number, name: string, pro
   return { id: uid(), name, productId, w: wMm, h: hMm, window, frame: png, thumb: await makeThumb(png, window, wMm, hMm), createdAt };
 }
 
-/** Un diseño desde un PNG que ya trae el hueco transparente. */
-async function designFromPng(file: File, productId: string, wMm: number, hMm: number): Promise<Design> {
-  const bmp = await createImageBitmap(file);
+/** Ancho de trabajo para buscar la foto dentro de una imagen sin transparencia (px). */
+const SCAN_PX = 400;
+
+/**
+ * Busca la foto de muestra en una imagen opaca (ej.: PNG/JPG exportado con la foto pegada).
+ * Toma el color del borde como fondo y se queda con la mancha más grande que no es fondo:
+ * si es grande y bien rectangular, es la foto. Devuelve el rectángulo en fracciones (0 a 1).
+ */
+export function detectPhoto(img: ImageData): { x: number; y: number; w: number; h: number } | null {
+  const { width: W, height: H, data } = img;
+  // Color de fondo: mediana de un anillo en el borde.
+  const ring = Math.max(1, Math.round(Math.min(W, H) * 0.02));
+  const rs: number[] = [], gs: number[] = [], bs: number[] = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (x >= ring && x < W - ring && y >= ring && y < H - ring) continue;
+      const i = (y * W + x) * 4;
+      rs.push(data[i]);
+      gs.push(data[i + 1]);
+      bs.push(data[i + 2]);
+    }
+  }
+  const med = (v: number[]) => v.sort((p, q) => p - q)[v.length >> 1];
+  const br = med(rs), bg = med(gs), bb = med(bs);
+  const mask = new Uint8Array(W * H);
+  for (let p = 0, i = 0; p < W * H; p++, i += 4) {
+    const d = Math.abs(data[i] - br) + Math.abs(data[i + 1] - bg) + Math.abs(data[i + 2] - bb);
+    mask[p] = data[i + 3] > 128 && d > 45 ? 1 : 0;
+  }
+  // Manchas (componentes conexos): se queda con la más grande.
+  const seen = new Uint8Array(W * H);
+  const stack = new Int32Array(W * H);
+  let best = { n: 0, x0: 0, y0: 0, x1: -1, y1: -1 };
+  for (let start = 0; start < W * H; start++) {
+    if (!mask[start] || seen[start]) continue;
+    let top = 0, n = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
+    stack[top++] = start;
+    seen[start] = 1;
+    while (top) {
+      const p = stack[--top];
+      n++;
+      const x = p % W, y = (p / W) | 0;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (x > 0 && mask[p - 1] && !seen[p - 1]) (seen[p - 1] = 1), (stack[top++] = p - 1);
+      if (x < W - 1 && mask[p + 1] && !seen[p + 1]) (seen[p + 1] = 1), (stack[top++] = p + 1);
+      if (y > 0 && mask[p - W] && !seen[p - W]) (seen[p - W] = 1), (stack[top++] = p - W);
+      if (y < H - 1 && mask[p + W] && !seen[p + W]) (seen[p + W] = 1), (stack[top++] = p + W);
+    }
+    if (n > best.n) best = { n, x0, y0, x1, y1 };
+  }
+  if (best.x1 < 0) return null;
+  const bw = best.x1 - best.x0 + 1, bh = best.y1 - best.y0 + 1;
+  const fraction = (bw * bh) / (W * H);
+  const fill = best.n / (bw * bh);
+  // Muy chica (un adorno), casi todo el diseño (no hay marco) o poco rectangular: no es una foto.
+  if (fraction < 0.15 || fraction > MAX_PHOTO || fill < 0.75) return null;
+  // Un píxel de más por lado, para que no quede un filo de la foto de muestra.
+  const x0 = Math.max(0, best.x0 - 1), y0 = Math.max(0, best.y0 - 1);
+  const x1 = Math.min(W - 1, best.x1 + 1), y1 = Math.min(H - 1, best.y1 + 1);
+  return { x: x0 / W, y: y0 / H, w: (x1 - x0 + 1) / W, h: (y1 - y0 + 1) / H };
+}
+
+/**
+ * Un diseño desde una imagen (PNG o JPG). Se toma con la medida del producto.
+ * - Si trae un hueco transparente, la foto va ahí (debajo del marco).
+ * - Si no, se busca la foto de muestra y se recorta ese lugar; si no se encuentra,
+ *   se propone el lugar de siempre del producto, para ajustar a mano.
+ */
+async function designFromImage(
+  file: File,
+  productId: string,
+  wMm: number,
+  hMm: number,
+  defaultWindow: Rect,
+): Promise<{ design: Design; note?: string }> {
+  const bmp = await createImageBitmap(file).catch(() => {
+    throw new Error('No se pudo leer la imagen. Probá con PNG o JPG.');
+  });
   const c = document.createElement('canvas');
   c.width = bmp.width;
   c.height = bmp.height;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(bmp, 0, 0);
-  bmp.close();
   const d = g.getImageData(0, 0, c.width, c.height).data;
-  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1, n = 0;
   for (let i = 3, p = 0; i < d.length; i += 4, p++) {
     if (d[i] < 128) {
+      n++;
       const x = p % c.width;
       const y = (p / c.width) | 0;
       if (x < x0) x0 = x;
@@ -259,34 +343,63 @@ async function designFromPng(file: File, productId: string, wMm: number, hMm: nu
       if (y > y1) y1 = y;
     }
   }
-  const window = holeToMm({ x0, y0, x1, y1 }, c.width / wMm);
-  if (!window) throw new Error('El PNG no tiene un hueco transparente para la foto.');
+  const base = file.name.replace(/\.(png|jpe?g)$/i, '');
   const createdAt = Date.now();
-  return {
+  const make = async (window: Rect, punch: boolean, frame: Blob): Promise<Design> => ({
     id: uid(),
-    name: file.name.replace(/\.png$/i, ''),
+    name: base,
     productId,
     w: wMm,
     h: hMm,
     window,
-    frame: file,
-    thumb: await makeThumb(file, window, wMm, hMm),
+    punch: punch || undefined,
+    frame,
+    thumb: await makeThumb(frame, window, wMm, hMm, punch),
     createdAt,
+  });
+
+  // Hueco transparente de verdad (no un borde suelto): ocupa una parte razonable y es casi lleno.
+  const area = x1 < 0 ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1);
+  if (area / (c.width * c.height) >= MIN_PHOTO && n / area >= 0.75) {
+    bmp.close();
+    return { design: await make(holeToMm({ x0, y0, x1, y1 }, c.width / wMm)!, false, file) };
+  }
+
+  // Imagen opaca: el marco se guarda en PNG y el lugar de la foto se recorta al usarlo.
+  const png = file.type === 'image/png' ? file : await toPng(g.getImageData(0, 0, c.width, c.height));
+  const sw = Math.min(SCAN_PX, c.width);
+  const sh = Math.round((sw * c.height) / c.width);
+  const sc = document.createElement('canvas');
+  sc.width = sw;
+  sc.height = sh;
+  const sg = sc.getContext('2d', { willReadFrequently: true })!;
+  sg.drawImage(bmp, 0, 0, sw, sh);
+  bmp.close();
+  const found = detectPhoto(sg.getImageData(0, 0, sw, sh));
+  if (found) {
+    const win = { x: found.x * wMm, y: found.y * hMm, w: found.w * wMm, h: found.h * hMm };
+    return { design: await make(win, true, png), note: 'Se encontró la foto de muestra y se va a reemplazar. Revisá con "Ajustar foto".' };
+  }
+  return {
+    design: await make(defaultWindow, true, png),
+    note: 'No tiene hueco transparente ni una foto clara: se puso el lugar de siempre. Ajustalo con "Ajustar foto".',
   };
 }
 
 /**
- * Importa diseños desde archivos PDF (cada página es un diseño) o PNG (con hueco transparente).
- * Los PNG se toman con la medida del producto (wMm × hMm).
+ * Importa diseños desde archivos PDF (cada página es un diseño) o imágenes PNG/JPG.
+ * Las imágenes se toman con la medida del producto.
  */
 export async function importDesigns(
   files: File[],
   productId: string,
   size: { w: number; h: number },
   onProgress: (p: ImportProgress) => void,
+  defaultWindow: Rect = { x: 4, y: 5, w: size.w - 8, h: size.h - 23 },
 ): Promise<ImportResult> {
   const designs: Design[] = [];
   const failed: ImportResult['failed'] = [];
+  const notes: ImportResult['notes'] = [];
   // Primero se cuentan las páginas para mostrar el progreso total.
   const jobs: { file: File; pdf?: PDFDocument; pages: number }[] = [];
   for (const file of files) {
@@ -305,7 +418,12 @@ export async function importDesigns(
       const name = job.pdf ? `${base} ${i + 1}` : base;
       onProgress({ done, total, name });
       try {
-        designs.push(job.pdf ? await designFromPage(job.pdf, i, name, productId) : await designFromPng(job.file, productId, size.w, size.h));
+        if (job.pdf) designs.push(await designFromPage(job.pdf, i, name, productId));
+        else {
+          const r = await designFromImage(job.file, productId, size.w, size.h, defaultWindow);
+          designs.push(r.design);
+          if (r.note) notes.push({ id: r.design.id, name, note: r.note });
+        }
       } catch (e) {
         failed.push({ name, reason: e instanceof Error ? e.message : 'Error desconocido' });
       }
@@ -313,5 +431,5 @@ export async function importDesigns(
     }
   }
   onProgress({ done, total, name: '' });
-  return { designs, failed };
+  return { designs, failed, notes };
 }

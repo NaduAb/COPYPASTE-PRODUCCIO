@@ -1,7 +1,10 @@
-// Biblioteca de diseños: se importan desde PDF (una página por diseño) o PNG con hueco transparente.
+// Biblioteca de diseños: se importan desde PDF (una página por diseño) o imágenes PNG/JPG.
 import { useEffect, useRef, useState } from 'react';
-import { ImportProgress, importDesigns } from '../lib/designs/importDesigns';
-import { Design, deleteDesign, listDesigns, putDesign } from '../lib/designs/store';
+import { ImportProgress, importDesigns, makeThumb } from '../lib/designs/importDesigns';
+import { WindowEditor } from '../components/WindowEditor';
+import { POLAROID_FRAMES } from '../products/polaroids';
+import type { Rect } from '../lib/units';
+import { Design, deleteDesign, designFrame, listDesigns, putDesign } from '../lib/designs/store';
 import { PRODUCTS } from '../products';
 import { useCloudVersion } from '../lib/cloud/useCloud';
 
@@ -16,6 +19,8 @@ export function Disenos({ notify }: Props) {
   const [items, setItems] = useState<Design[]>([]);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [failed, setFailed] = useState<{ name: string; reason: string }[]>([]);
+  const [notes, setNotes] = useState<{ id: string; name: string; note: string }[]>([]);
+  const [editing, setEditing] = useState<Design | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const product = DESIGN_PRODUCTS.find((p) => p.id === productId);
 
@@ -29,11 +34,16 @@ export function Disenos({ notify }: Props) {
   async function onImport(list: FileList | null) {
     if (!list?.length || !product) return;
     setFailed([]);
+    setNotes([]);
     const size = product.sizes[0];
+    // Lugar de la foto de siempre del producto, para imágenes en las que no se encuentra.
+    const pf = POLAROID_FRAMES[size.label];
+    const defaultWindow = pf ? { x: pf.side, y: pf.top, w: size.w - 2 * pf.side, h: size.h - pf.top - pf.bottom } : undefined;
     try {
-      const r = await importDesigns(Array.from(list), product.id, size, setProgress);
+      const r = await importDesigns(Array.from(list), product.id, size, setProgress, defaultWindow);
       for (const d of r.designs) await putDesign(d);
       setFailed(r.failed);
+      setNotes(r.notes);
       await refresh();
       notify(`${r.designs.length} diseño${r.designs.length === 1 ? '' : 's'} importado${r.designs.length === 1 ? '' : 's'}.`);
     } catch (e) {
@@ -49,6 +59,18 @@ export function Disenos({ notify }: Props) {
     if (!name || name === d.name) return;
     await putDesign({ ...d, name }, { onlyMeta: true });
     await refresh();
+  }
+
+  async function onSaveWindow(d: Design, window: Rect, punch: boolean) {
+    try {
+      const thumb = await makeThumb(await designFrame(d), window, d.w, d.h, punch);
+      await putDesign({ ...d, window, punch: punch || undefined, thumb }, { onlyMeta: true });
+      setNotes((n) => n.filter((x) => x.id !== d.id));
+      await refresh();
+      notify('Lugar de la foto guardado.');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'No se pudo guardar.');
+    }
   }
 
   async function onDelete(d: Design) {
@@ -71,8 +93,9 @@ export function Disenos({ notify }: Props) {
       <h1 className="page-title">Diseños</h1>
       <div className="title-bar" />
       <p className="page-desc">
-        Marcos para elegir en cada producto. Importá un PDF (cada página es un diseño con una foto de muestra) o PNG con el
-        lugar de la foto transparente. La app detecta sola dónde va la foto y respeta los adornos que van encima.
+        Marcos para elegir en cada producto. Importá un PDF (cada página es un diseño con una foto de muestra) o una imagen
+        PNG/JPG, con el lugar de la foto transparente o con una foto de muestra. La app detecta sola dónde va la foto; si no
+        queda bien, corregilo con "Ajustar foto".
       </p>
 
       <div className="preview-tools" style={{ marginBottom: 16 }}>
@@ -95,7 +118,7 @@ export function Disenos({ notify }: Props) {
             type="file"
             hidden
             multiple
-            accept="application/pdf,.pdf,image/png"
+            accept="application/pdf,.pdf,image/png,image/jpeg"
             onChange={(e) => (onImport(e.target.files), (e.target.value = ''))}
           />
         </div>
@@ -126,6 +149,26 @@ export function Disenos({ notify }: Props) {
         </ul>
       )}
 
+      {notes.length > 0 && (
+        <ul className="design-notes" role="status">
+          {notes.map((n) => {
+            const d = items.find((x) => x.id === n.id);
+            return (
+              <li key={n.id}>
+                <span>
+                  {n.name}: {n.note}
+                </span>
+                {d && (
+                  <button className="btn btn-ghost btn-sm" onClick={() => setEditing(d)}>
+                    Ajustar foto
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       <section className="card">
         {items.length === 0 ? (
           <p className="empty">Todavía no hay diseños de {product?.name}. Usá "Importar diseños".</p>
@@ -144,6 +187,9 @@ export function Disenos({ notify }: Props) {
                       Foto {d.window.w.toFixed(0)} × {d.window.h.toFixed(0)} mm
                     </span>
                     <span className="design-actions">
+                      <button className="btn btn-ghost btn-sm" onClick={() => setEditing(d)}>
+                        Ajustar foto
+                      </button>
                       <button className="btn btn-ghost btn-sm" onClick={() => onRename(d)}>
                         Renombrar
                       </button>
@@ -158,6 +204,15 @@ export function Disenos({ notify }: Props) {
           </>
         )}
       </section>
+
+      {editing && (
+        <WindowEditor
+          key={editing.id}
+          design={editing}
+          onSave={(w, p) => void onSaveWindow(editing, w, p)}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   );
 }
