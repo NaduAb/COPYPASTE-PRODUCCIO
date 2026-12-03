@@ -23,11 +23,10 @@ const tarj = (extra = {}) => ({ ...defaultSettings(tarjetas), bleed: 2, margin: 
 const stick = () => ({ ...defaultSettings(stickers), bleed: 2, margin: 16 });
 
 describe('defaults', () => {
-  it('todos los productos arrancan con sangrado y margen 0', () => {
-    for (const p of [tarjetas, stickers, fotos]) {
-      expect(defaultSettings(p).bleed).toBe(0);
-      expect(defaultSettings(p).margin).toBe(0);
-    }
+  it('todos los productos arrancan con sangrado 0 y margen 0, salvo stickers (10 mm para el plotter)', () => {
+    for (const p of [tarjetas, stickers, fotos]) expect(defaultSettings(p).bleed).toBe(0);
+    for (const p of [tarjetas, fotos]) expect(defaultSettings(p).margin).toBe(0);
+    expect(defaultSettings(stickers).margin).toBe(10);
   });
 });
 
