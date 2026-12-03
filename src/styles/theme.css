@@ -279,3 +279,16 @@ button, input { font: inherit; color: inherit; }
 .design-notes { margin: 0 0 16px; padding: 10px 14px; background: #fff8c2; border: 2px solid var(--black); border-radius: 10px; list-style: none; display: flex; flex-direction: column; gap: 8px; font-weight: 700; }
 .design-notes li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 760px) { .we-body { grid-template-columns: 1fr; } }
+
+/* Stickers surtidos */
+.mix-list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: 520px; overflow-y: auto; }
+.mix-item { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 8px; border: 2px solid var(--line); border-radius: 12px; }
+.mix-item img { width: 64px; height: 64px; object-fit: contain; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 12px 12px; border-radius: 8px; }
+.mix-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mix-name { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mix-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.mix-controls .stepper input { width: 52px; }
+.mix-sheet { position: relative; height: min(78vh, 900px); max-width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+.mix-sheet img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mix-margin { position: absolute; border: 1px dashed var(--cyan); pointer-events: none; }
+.mix-working { position: absolute; top: 8px; right: 8px; background: var(--black); color: #fff; font-weight: 800; font-size: 13px; padding: 4px 10px; border-radius: 999px; }

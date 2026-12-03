@@ -1,7 +1,13 @@
 import { PRODUCTS } from '../products';
 import { CloudBox } from './CloudBox';
 
-export type Route = { kind: 'product'; id: string } | { kind: 'cola' } | { kind: 'plantillas' } | { kind: 'papeles' } | { kind: 'disenos' };
+export type Route =
+  | { kind: 'product'; id: string }
+  | { kind: 'stickers-mix' }
+  | { kind: 'cola' }
+  | { kind: 'plantillas' }
+  | { kind: 'papeles' }
+  | { kind: 'disenos' };
 
 interface Props {
   route: Route;
@@ -32,7 +38,11 @@ export function Sidebar({ route, onNavigate, email }: Props) {
       </div>
       <div className="brand-bar" />
       <div className="nav-label">Productos</div>
-      {PRODUCTS.map((p) => item({ kind: 'product', id: p.id }, p.name))}
+      {PRODUCTS.flatMap((p) => [
+        item({ kind: 'product', id: p.id }, p.name),
+        // Los stickers surtidos (varios diseños, para AnyCut) van al lado de Stickers.
+        ...(p.id === 'stickers' ? [item({ kind: 'stickers-mix' }, 'Stickers surtidos')] : []),
+      ])}
       <div className="spacer" />
       <div className="nav-label">Taller</div>
       {item({ kind: 'cola' }, 'Cola de impresión')}

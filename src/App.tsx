@@ -5,6 +5,7 @@ import { PapelesCostos } from './pages/PapelesCostos';
 import { Plantillas } from './pages/Plantillas';
 import { Disenos } from './pages/Disenos';
 import { ProductPage } from './pages/ProductPage';
+import { StickersMix } from './pages/StickersMix';
 import type { JobSettings } from './lib/plan';
 import { PRODUCTS, getProduct } from './products';
 import { useSession } from './lib/cloud/useCloud';
@@ -59,6 +60,7 @@ function Workspace({ email }: { email?: string }) {
               onManageDesigns={() => navigate({ kind: 'disenos' })}
             />
           )}
+          {route.kind === 'stickers-mix' && <StickersMix notify={notify} />}
           {route.kind === 'disenos' && <Disenos notify={notify} />}
           {route.kind === 'cola' && <Cola notify={notify} />}
           {route.kind === 'plantillas' && (
