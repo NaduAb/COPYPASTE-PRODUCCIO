@@ -14,6 +14,7 @@ import {
   artSize,
   loadStickers,
   pngWithDpi,
+  removeBackground,
   renderSheet,
   stickerShape,
   stickerTile,
@@ -26,7 +27,13 @@ interface Item {
   qty: number;
   /** Lado mayor del dibujo, en mm. */
   side: number;
+  /** Si se le quitó el fondo: la imagen original (para deshacer) y la sensibilidad usada. */
+  original?: StickerSrc;
+  bgTol?: number;
 }
+
+/** Sensibilidad inicial del borrador de fondo (0–100). */
+const DEFAULT_BG_TOL = 25;
 
 interface Settings {
   sheet: 'A4' | 'A3';
@@ -96,6 +103,29 @@ export function StickersMix({ notify }: { notify: (msg: string) => void }) {
   }
 
   const patchItem = (id: string, p: Partial<Item>) => setItems((list) => list.map((it) => (it.src.id === id ? { ...it, ...p } : it)));
+
+  /** Quita el fondo liso (o lo vuelve a quitar con otra sensibilidad). Devuelve false si no pudo. */
+  async function clearBackground(it: Item, tol: number, quiet = false): Promise<boolean> {
+    const original = it.original ?? it.src;
+    try {
+      const src = await removeBackground(original, tol);
+      setItems((list) => list.map((x) => (x.src.id === it.src.id ? { ...x, src, original, bgTol: tol } : x)));
+      return true;
+    } catch (e) {
+      if (!quiet) notify(`${original.name}: ${e instanceof Error ? e.message : 'no se pudo quitar el fondo.'}`);
+      return false;
+    }
+  }
+
+  const undoBackground = (it: Item) =>
+    setItems((list) => list.map((x) => (x.src.id === it.src.id && x.original ? { ...x, src: x.original, original: undefined, bgTol: undefined } : x)));
+
+  async function clearAllBackgrounds() {
+    const targets = items.filter((it) => !it.src.shaped && !it.original);
+    let ok = 0;
+    for (const it of targets) if (await clearBackground(it, DEFAULT_BG_TOL, true)) ok++;
+    notify(ok === targets.length ? `Fondo quitado a ${ok} sticker${ok === 1 ? '' : 's'}.` : `Fondo quitado a ${ok} de ${targets.length}: el resto no tiene un fondo liso.`);
+  }
 
   // Acomodar cada vez que cambia algo (con una pequeña espera para no recalcular a cada tecla).
   useEffect(() => {
@@ -307,12 +337,33 @@ export function StickersMix({ notify }: { notify: (msg: string) => void }) {
                             {it.src.name}
                           </span>
                           <span className="hint">
-                            {a.w.toFixed(0)} × {a.h.toFixed(0)} mm{it.src.shaped ? '' : ' · rectángulo'}
+                            {a.w.toFixed(0)} × {a.h.toFixed(0)} mm{it.original ? ' · fondo quitado' : it.src.shaped ? '' : ' · rectángulo'}
                           </span>
                           <div className="mix-controls">
                             <Stepper label={`cantidad de ${it.src.name}`} min={0} max={500} value={it.qty} onChange={(qty) => patchItem(it.src.id, { qty: Math.round(qty) })} />
                             <Stepper label={`lado mayor de ${it.src.name}`} unit="mm" step={5} min={10} max={280} value={it.side} onChange={(side) => patchItem(it.src.id, { side })} />
                           </div>
+                          {!it.src.shaped && !it.original && (
+                            <button className="btn btn-ghost btn-sm mix-bg-btn" onClick={() => void clearBackground(it, DEFAULT_BG_TOL)}>
+                              Quitar fondo
+                            </button>
+                          )}
+                          {it.original && (
+                            <div className="mix-bg">
+                              <span className="label">Sensibilidad</span>
+                              <Stepper
+                                label={`sensibilidad del borrador de ${it.src.name}`}
+                                step={5}
+                                min={0}
+                                max={100}
+                                value={it.bgTol ?? DEFAULT_BG_TOL}
+                                onChange={(v) => void clearBackground(it, v)}
+                              />
+                              <button className="btn btn-ghost btn-sm" onClick={() => undoBackground(it)}>
+                                Deshacer
+                              </button>
+                            </div>
+                          )}
                         </div>
                         <button
                           className="btn btn-ghost btn-sm"
@@ -326,6 +377,11 @@ export function StickersMix({ notify }: { notify: (msg: string) => void }) {
                   })}
                 </ul>
                 <div className="actions" style={{ marginTop: 12 }}>
+                  {items.some((it) => !it.src.shaped && !it.original) && (
+                    <button className="btn btn-ghost btn-sm" onClick={() => void clearAllBackgrounds()}>
+                      Quitar fondo a todos
+                    </button>
+                  )}
                   <button className="btn btn-ghost btn-sm" onClick={() => setItems((l) => l.map((x) => ({ ...x, side: l[0].side })))}>
                     Mismo tamaño que el primero
                   </button>
