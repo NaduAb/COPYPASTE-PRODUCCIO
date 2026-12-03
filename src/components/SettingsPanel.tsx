@@ -1,0 +1,174 @@
+import { BleedFix, JobSettings, bleedFixFor } from '../lib/plan';
+import { SHEETS } from '../lib/sheets';
+import type { ProductConfig } from '../products/types';
+import { Stepper } from './Stepper';
+
+interface Props {
+  product: ProductConfig;
+  settings: JobSettings;
+  onChange: (patch: Partial<JobSettings>) => void;
+  onReset: () => void;
+  /** Caras del trabajo (ej.: Frente, Dorso). Con más de una se elige demasía y marcas por cara. */
+  sides: string[];
+}
+
+const BLEED_FIXES: [BleedFix, string][] = [
+  ['none', 'No agregar'],
+  ['mirror', 'Espejar bordes'],
+  ['scale', 'Escalar'],
+];
+
+/** Demasía que se usa si el usuario la pide con el sangrado en 0. */
+const DEFAULT_BLEED_WHEN_ADDED = 2;
+
+export function SettingsPanel({ product, settings, onChange, onReset, sides }: Props) {
+  const multi = sides.length > 1;
+  // Si se pide demasía con el sangrado en 0, se sube a 2 mm para que haya lugar.
+  const withBleed = (patch: Partial<JobSettings>, fix: BleedFix): Partial<JobSettings> =>
+    fix !== 'none' && settings.bleed === 0 ? { ...patch, bleed: DEFAULT_BLEED_WHEN_ADDED } : patch;
+  const setFix = (side: string | null, fix: BleedFix) =>
+    onChange(
+      withBleed(side ? { bleedFixBySide: { ...settings.bleedFixBySide, [side]: fix } } : { bleedFix: fix, bleedFixBySide: {} }, fix),
+    );
+  const marksSide = settings.marksSide ?? sides[0];
+  return (
+    <section className="card" aria-labelledby="ajustes-h">
+      <h2 id="ajustes-h">
+        Ajustes
+        <button className="btn btn-ghost btn-sm" onClick={onReset}>
+          Restablecer
+        </button>
+      </h2>
+
+      <span className="label" id="medida-l">Medida final</span>
+      <div className="pills" role="group" aria-labelledby="medida-l">
+        {product.sizes.map((s, i) => (
+          <button key={s.label} className="pill" aria-pressed={settings.sizeIndex === i} onClick={() => onChange({ sizeIndex: i })}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {product.sheets.length > 1 && (
+        <>
+          <span className="label" id="pliego-l">Pliego / material</span>
+          <div className="pills" role="group" aria-labelledby="pliego-l">
+            {product.sheets.map((id) => (
+              <button key={id} className="pill" aria-pressed={settings.sheet === id} onClick={() => onChange({ sheet: id })}>
+                {SHEETS[id].label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {SHEETS[settings.sheet].h !== null && (
+        <>
+          <span className="label" id="orient-l">Orientación del pliego</span>
+          <div className="pills" role="group" aria-labelledby="orient-l">
+            <button className="pill" aria-pressed={!settings.landscape} onClick={() => onChange({ landscape: false })}>
+              Vertical
+            </button>
+            <button className="pill" aria-pressed={!!settings.landscape} onClick={() => onChange({ landscape: true })}>
+              Horizontal
+            </button>
+          </div>
+        </>
+      )}
+
+      {product.options?.map((o) => (
+        <div key={o.id}>
+          <span className="label" id={`opt-${o.id}`}>{o.label}</span>
+          <div className="pills" role="group" aria-labelledby={`opt-${o.id}`}>
+            {o.choices.map((c) => (
+              <button
+                key={c.value}
+                className="pill"
+                aria-pressed={settings.options[o.id] === c.value}
+                onClick={() => onChange({ options: { ...settings.options, [o.id]: c.value } })}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      <div style={{ marginTop: 14 }}>
+        <div className="settings-row">
+          <span className="label">Sangrado</span>
+          <Stepper label="sangrado" unit="mm" step={0.5} max={10} value={settings.bleed} onChange={(bleed) => onChange({ bleed })} />
+        </div>
+        <div className="subsection">
+          <span className="label">Demasía {multi ? 'por cara' : ''}</span>
+          <span className="hint">Se agrega solo a los archivos que no la traen.</span>
+          {(multi ? sides : [null]).map((side) => {
+            const current = side ? bleedFixFor(settings, side) : settings.bleedFix;
+            const gid = `dem-${side ?? 'todo'}`;
+            return (
+              <div key={gid} className="side-row">
+                {side && <span className="side-name" id={gid}>{side}</span>}
+                <div className="pills" role="group" aria-label={`Demasía${side ? ` del ${side.toLowerCase()}` : ''}`}>
+                  {BLEED_FIXES.map(([v, l]) => (
+                    <button key={v} className="pill btn-sm" aria-pressed={current === v} onClick={() => setFix(side, v)}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="settings-row">
+          <span className="label">Separación</span>
+          <Stepper label="separación" unit="mm" step={0.5} max={50} value={settings.gap} onChange={(gap) => onChange({ gap })} />
+        </div>
+        <div className="settings-row">
+          <span className="label">Margen</span>
+          <Stepper label="margen" unit="mm" step={0.5} max={60} value={settings.margin} onChange={(margin) => onChange({ margin })} />
+        </div>
+        <div className="settings-row">
+          <span className="label">{product.qtyLabel}</span>
+          <Stepper label={product.qtyLabel.toLowerCase()} min={1} max={10000} value={settings.qty} onChange={(qty) => onChange({ qty: Math.max(1, Math.round(qty)) })} />
+        </div>
+        {product.marks !== 'none' && (
+          <div className="settings-row">
+            <span className="label">{product.marks === 'crop' ? 'Marcas de corte' : 'Marcas de registro'}</span>
+            <label className="switch">
+              <span className="sr-only">Marcas</span>
+              <input type="checkbox" role="switch" checked={settings.marksOn} onChange={(e) => onChange({ marksOn: e.target.checked })} />
+              {settings.marksOn ? 'Sí' : 'No'}
+            </label>
+          </div>
+        )}
+        {product.marks === 'crop' && settings.marksOn && (
+          <div className="settings-row">
+            <span className="label">Marcas entre piezas</span>
+            <label className="switch">
+              <span className="sr-only">Marcas en los vértices entre piezas</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={settings.innerMarks !== false}
+                onChange={(e) => onChange({ innerMarks: e.target.checked })}
+              />
+              {settings.innerMarks !== false ? 'Sí' : 'No'}
+            </label>
+          </div>
+        )}
+        {product.marks !== 'none' && multi && settings.marksOn && (
+          <div className="subsection">
+            <span className="label" id="marcas-cara">Marcas en</span>
+            <div className="pills" role="group" aria-labelledby="marcas-cara">
+              {[...sides, 'ambas'].map((s) => (
+                <button key={s} className="pill btn-sm" aria-pressed={marksSide === s} onClick={() => onChange({ marksSide: s })}>
+                  {s === 'ambas' ? 'Ambas caras' : s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
