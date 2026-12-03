@@ -31,11 +31,15 @@ button, input { font: inherit; color: inherit; }
 .layout { display: grid; grid-template-columns: 250px 1fr; min-height: calc(100vh - 6px); }
 
 /* Menú lateral */
-.sidebar { background: var(--black); color: #fff; display: flex; flex-direction: column; padding: 20px 12px; gap: 4px; }
+.sidebar {
+  background: var(--black); color: #fff; display: flex; flex-direction: column; padding: 16px 12px 12px; gap: 2px;
+  /* Fijo en pantalla: todas las opciones a la vista aunque la página sea larga. */
+  position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; box-sizing: border-box;
+}
 .brand { font-weight: 900; font-size: 22px; padding: 4px 12px 2px; letter-spacing: -0.5px; }
 .brand small { display: block; font-weight: 700; font-size: 13px; color: #cfcfcf; letter-spacing: 0; }
-.brand-bar { width: 96px; height: 4px; background: var(--magenta); margin: 8px 12px 20px; }
-.nav-label { font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #bdbdbd; padding: 14px 12px 6px; }
+.brand-bar { width: 96px; height: 4px; background: var(--magenta); margin: 8px 12px 8px; }
+.nav-label { font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #bdbdbd; padding: 12px 12px 4px; }
 .nav-item {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px;
   border: 0; border-radius: 999px; background: transparent; color: #fff; font-weight: 800; text-align: left; cursor: pointer;
@@ -45,7 +49,13 @@ button, input { font: inherit; color: inherit; }
 .nav-item.active { background: var(--magenta); }
 .nav-item .dot { width: 8px; height: 8px; border-radius: 50%; background: transparent; flex: none; }
 .nav-item.active .dot { background: var(--yellow); }
-.sidebar .spacer { flex: 1; }
+.sidebar .spacer { flex: 0 0 4px; }
+/* Pantallas bajas (notebooks): un poco más compacto. */
+@media (max-height: 720px) {
+  .sidebar .nav-item { min-height: 38px; }
+  .brand { font-size: 20px; }
+  .nav-label { padding-top: 8px; }
+}
 
 /* Contenido */
 .main { padding: 28px 32px 40px; min-width: 0; }
@@ -236,14 +246,15 @@ button, input { font: inherit; color: inherit; }
 .login-error { margin: 0; color: #a3005e; font-weight: 800; font-size: 14px; }
 
 /* Estado de la nube, al pie del menú */
-.cloud-box { margin-top: auto; padding: 14px 12px 4px; border-top: 1px solid #333; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.cloud-box { margin-top: auto; padding: 10px 4px 0 12px; border-top: 1px solid #333; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.cloud-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cloud-status { display: flex; align-items: center; gap: 8px; font-weight: 800; }
 .cloud-status i { width: 10px; height: 10px; border-radius: 50%; background: #7ed957; flex: none; }
 .cloud-status.syncing i { background: var(--cyan); }
 .cloud-status.offline i { background: var(--yellow); }
 .cloud-status.error i { background: var(--magenta); }
 .cloud-user { color: #cfcfcf; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cloud-box .btn-sm { align-self: flex-start; color: #fff; border-color: #fff; background: transparent; }
+.cloud-box .btn-sm { color: #fff; border-color: #fff; background: transparent; min-height: 32px; padding: 0 12px; flex: none; }
 .cloud-msg { color: #ffb3dc; font-weight: 600; }
 
 /* Ajustar el lugar de la foto de un diseño */

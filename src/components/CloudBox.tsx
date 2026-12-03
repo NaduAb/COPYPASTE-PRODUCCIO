@@ -19,22 +19,26 @@ export function CloudBox({ email }: { email: string }) {
           : 'Nube al día';
   return (
     <div className="cloud-box">
-      <span className={`cloud-status ${s.status}`} role="status">
-        <i aria-hidden="true" />
-        {label}
-      </span>
+      <div className="cloud-row">
+        <span className={`cloud-status ${s.status}`} role="status">
+          <i aria-hidden="true" />
+          {label}
+        </span>
+        {(s.status === 'error' || s.status === 'offline') && (
+          <button className="btn btn-sm" onClick={() => void requestSync({ pull: true })}>
+            Reintentar
+          </button>
+        )}
+      </div>
       {s.status === 'error' && s.message && <span className="cloud-msg">{s.message}</span>}
-      <span className="cloud-user" title={email}>
-        {email}
-      </span>
-      {(s.status === 'error' || s.status === 'offline') && (
-        <button className="btn btn-sm" onClick={() => void requestSync({ pull: true })}>
-          Reintentar
+      <div className="cloud-row">
+        <span className="cloud-user" title={email}>
+          {email}
+        </span>
+        <button className="btn btn-sm" onClick={() => void supabase?.auth.signOut()}>
+          Salir
         </button>
-      )}
-      <button className="btn btn-sm" onClick={() => void supabase?.auth.signOut()}>
-        Salir
-      </button>
+      </div>
     </div>
   );
 }
