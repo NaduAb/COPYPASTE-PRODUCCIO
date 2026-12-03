@@ -1,6 +1,8 @@
 // Plantillas guardadas (producto + ajustes) y cola de impresión, en localStorage.
+// Las plantillas además se sincronizan con la nube (ver cloud/sync.ts).
 import type { JobSettings } from './plan';
 import { StoredFile, deleteFiles, putFiles } from './fileStore';
+import { enqueue } from './cloud/outbox';
 
 export interface Template {
   id: string;
@@ -45,10 +47,17 @@ export const listTemplates = () => read<Template>(TPL_KEY);
 export function saveTemplate(name: string, productId: string, settings: JobSettings): Template {
   const t: Template = { id: uid(), name, productId, settings, createdAt: new Date().toISOString() };
   write(TPL_KEY, [t, ...listTemplates()]);
+  enqueue({ t: 'tpl', id: t.id });
   return t;
 }
 
-export const deleteTemplate = (id: string) => write(TPL_KEY, listTemplates().filter((t) => t.id !== id));
+export function deleteTemplate(id: string) {
+  write(TPL_KEY, listTemplates().filter((t) => t.id !== id));
+  enqueue({ t: 'tpl', id, del: true });
+}
+
+/** Reemplaza la copia local (lo usa la sincronización con lo que vino de la nube). */
+export const setTemplatesLocal = (list: Template[]) => write(TPL_KEY, list);
 
 export const exportTemplatesJson = () => JSON.stringify({ tipo: 'copypaste-plantillas', version: 1, plantillas: listTemplates() }, null, 2);
 
@@ -62,6 +71,7 @@ export function importTemplatesJson(text: string): number {
   const ids = new Set(current.map((t) => t.id));
   const added = valid.map((t) => (ids.has(t.id) ? { ...t, id: uid() } : t));
   write(TPL_KEY, [...added, ...current]);
+  for (const t of added) enqueue({ t: 'tpl', id: t.id });
   return added.length;
 }
 

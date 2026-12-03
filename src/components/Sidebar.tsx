@@ -1,13 +1,16 @@
 import { PRODUCTS } from '../products';
+import { CloudBox } from './CloudBox';
 
 export type Route = { kind: 'product'; id: string } | { kind: 'cola' } | { kind: 'plantillas' } | { kind: 'papeles' } | { kind: 'disenos' };
 
 interface Props {
   route: Route;
   onNavigate: (r: Route) => void;
+  /** Cuenta con la que se entró (si hay nube). */
+  email?: string;
 }
 
-export function Sidebar({ route, onNavigate }: Props) {
+export function Sidebar({ route, onNavigate, email }: Props) {
   const isActive = (r: Route) =>
     r.kind === route.kind && (r.kind !== 'product' || (route.kind === 'product' && route.id === r.id));
   const item = (r: Route, label: string) => (
@@ -36,6 +39,7 @@ export function Sidebar({ route, onNavigate }: Props) {
       {item({ kind: 'disenos' }, 'Diseños')}
       {item({ kind: 'plantillas' }, 'Plantillas guardadas')}
       {item({ kind: 'papeles' }, 'Papeles y costos')}
+      {email && <CloudBox email={email} />}
     </nav>
   );
 }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileDrop } from '../components/FileDrop';
 import { FileSlots, SlotView } from '../components/FileSlots';
 import { DesignPicker } from '../components/DesignPicker';
-import { Design, designFile, getDesign } from '../lib/designs/store';
+import { Design, designFile, designFrame, getDesign } from '../lib/designs/store';
 import { formatWindow } from '../products/polaroids';
 import { PreflightCard } from '../components/PreflightCard';
 import { SettingsPanel } from '../components/SettingsPanel';
@@ -136,8 +136,16 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
     let cancelled = false;
     (async () => {
       const d = designId ? await getDesign(designId) : undefined;
+      let file: File | null = null;
+      if (d) {
+        try {
+          file = designFile(d, await designFrame(d));
+        } catch (e) {
+          if (!cancelled) notify(e instanceof Error ? e.message : 'No se pudo cargar el diseño.');
+          return;
+        }
+      }
       if (cancelled) return;
-      const file = d ? designFile(d) : null;
       const current = slotFilesRef.current[designSlot]?.[0];
       if ((current?.name ?? null) === (file?.name ?? null)) return;
       const next = [...slotFilesRef.current];

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ImportProgress, importDesigns } from '../lib/designs/importDesigns';
 import { Design, deleteDesign, listDesigns, putDesign } from '../lib/designs/store';
 import { PRODUCTS } from '../products';
+import { useCloudVersion } from '../lib/cloud/useCloud';
 
 interface Props {
   notify: (msg: string) => void;
@@ -19,10 +20,11 @@ export function Disenos({ notify }: Props) {
   const product = DESIGN_PRODUCTS.find((p) => p.id === productId);
 
   const refresh = () => listDesigns(productId).then(setItems);
+  const cloud = useCloudVersion();
   useEffect(() => {
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [productId]);
+  }, [productId, cloud]);
 
   async function onImport(list: FileList | null) {
     if (!list?.length || !product) return;
@@ -45,7 +47,7 @@ export function Disenos({ notify }: Props) {
   async function onRename(d: Design) {
     const name = window.prompt('Nombre del diseño', d.name);
     if (!name || name === d.name) return;
-    await putDesign({ ...d, name });
+    await putDesign({ ...d, name }, { onlyMeta: true });
     await refresh();
   }
 

@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useCloudVersion } from '../lib/cloud/useCloud';
 import { download } from '../lib/pdf/export';
 import { SHEETS } from '../lib/sheets';
 import { Template, deleteTemplate, exportTemplatesJson, importTemplatesJson, listTemplates } from '../lib/templates';
@@ -11,6 +12,9 @@ interface Props {
 
 export function Plantillas({ onUse, notify }: Props) {
   const [items, setItems] = useState<Template[]>(listTemplates);
+  // Si la nube trajo cambios de otra compu, se vuelve a leer.
+  const cloud = useCloudVersion();
+  useEffect(() => setItems(listTemplates()), [cloud]);
   const input = useRef<HTMLInputElement>(null);
 
   async function onImport(file: File | undefined) {

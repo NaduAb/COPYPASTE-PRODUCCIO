@@ -1,6 +1,7 @@
 // Elegir un diseño de la biblioteca para el producto.
 import { useEffect, useState } from 'react';
 import { Design, listDesigns } from '../lib/designs/store';
+import { useCloudVersion } from '../lib/cloud/useCloud';
 
 interface Props {
   productId: string;
@@ -11,9 +12,10 @@ interface Props {
 
 export function DesignPicker({ productId, selectedId, onSelect, onManage }: Props) {
   const [items, setItems] = useState<Design[] | null>(null);
+  const cloud = useCloudVersion();
   useEffect(() => {
     listDesigns(productId).then(setItems, () => setItems([]));
-  }, [productId]);
+  }, [productId, cloud]);
 
   return (
     <section className="card" aria-labelledby="diseno-h">

@@ -7,8 +7,19 @@ import { Disenos } from './pages/Disenos';
 import { ProductPage } from './pages/ProductPage';
 import type { JobSettings } from './lib/plan';
 import { PRODUCTS, getProduct } from './products';
+import { useSession } from './lib/cloud/useCloud';
+import { Login } from './pages/Login';
+import { supabase } from './lib/cloud/client';
 
 export default function App() {
+  // Con nube configurada hay que iniciar sesión; sin nube, la app trabaja solo en este navegador.
+  const session = useSession();
+  if (session === undefined) return null;
+  if (session === null && supabase) return <Login />;
+  return <Workspace email={session?.user.email} />;
+}
+
+function Workspace({ email }: { email?: string }) {
   const [route, setRoute] = useState<Route>({ kind: 'product', id: PRODUCTS[0].id });
   // Plantilla elegida: se aplica al abrir la página del producto.
   const [preset, setPreset] = useState<{ key: string; settings: JobSettings } | null>(null);
@@ -37,7 +48,7 @@ export default function App() {
         <span />
       </div>
       <div className="layout">
-        <Sidebar route={route} onNavigate={navigate} />
+        <Sidebar route={route} onNavigate={navigate} email={email} />
         <main className="main">
           {product && (
             <ProductPage

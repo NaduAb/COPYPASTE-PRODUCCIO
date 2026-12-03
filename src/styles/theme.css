@@ -224,3 +224,24 @@ button, input { font: inherit; color: inherit; }
 .design-option:hover { border-color: var(--black); }
 .design-option[aria-checked='true'] { border-color: var(--black); background: var(--yellow); }
 .design-option:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+
+/* Inicio de sesión */
+.login { min-height: calc(100vh - 6px); display: grid; place-items: center; padding: 24px; }
+.login-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; padding: 28px; }
+.login-brand { font-weight: 900; font-size: 28px; letter-spacing: -0.5px; }
+.login-brand small { display: block; font-size: 15px; font-weight: 700; color: var(--muted); letter-spacing: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; font-weight: 800; font-size: 14px; }
+.field input { min-height: 44px; border: 2px solid #c4c4c4; border-radius: 12px; padding: 0 14px; background: #fff; font-weight: 600; }
+.field input:focus-visible { outline: 3px solid var(--cyan); outline-offset: 1px; border-color: var(--black); }
+.login-error { margin: 0; color: #a3005e; font-weight: 800; font-size: 14px; }
+
+/* Estado de la nube, al pie del menú */
+.cloud-box { margin-top: auto; padding: 14px 12px 4px; border-top: 1px solid #333; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.cloud-status { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.cloud-status i { width: 10px; height: 10px; border-radius: 50%; background: #7ed957; flex: none; }
+.cloud-status.syncing i { background: var(--cyan); }
+.cloud-status.offline i { background: var(--yellow); }
+.cloud-status.error i { background: var(--magenta); }
+.cloud-user { color: #cfcfcf; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cloud-box .btn-sm { align-self: flex-start; color: #fff; border-color: #fff; background: transparent; }
+.cloud-msg { color: #ffb3dc; font-weight: 600; }
