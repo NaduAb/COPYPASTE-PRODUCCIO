@@ -1,6 +1,7 @@
 // Stickers surtidos: lectura de cada sticker, su forma (máscara) y el dibujo de la hoja.
 // La forma sale de la transparencia del archivo: PNG o PDF con fondo transparente siguen el
 // contorno del dibujo; una imagen sin transparencia (JPG) es un rectángulo.
+import { eraseFlatBackground } from '../image/background';
 import { openPdf } from '../pdf/render';
 import { ptToMm } from '../units';
 import type { NestShape, Placement } from './nest';
@@ -99,69 +100,10 @@ export async function loadStickers(files: File[], onError: (name: string, msg: s
   return out;
 }
 
-/**
- * Quita un fondo liso: toma el color del borde de la imagen y borra, desde afuera hacia adentro,
- * todo lo que se le parezca hasta chocar con el dibujo. Lo de adentro del dibujo no se toca
- * (ej.: el blanco de los ojos). `tolerance`: 0–100, cuánto puede variar el color del fondo.
- */
+/** Quita el fondo liso del sticker y lo recorta al dibujo (ver eraseFlatBackground). */
 export async function removeBackground(s: StickerSrc, tolerance: number): Promise<StickerSrc> {
-  const img = s.image;
-  const W = img.width, H = img.height;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(img, 0, 0);
-  const data = g.getImageData(0, 0, W, H);
-  const d = data.data;
-  // Color de fondo: mediana del borde.
-  const rs: number[] = [], gs: number[] = [], bs: number[] = [];
-  const edge = (x: number, y: number) => {
-    const i = (y * W + x) * 4;
-    rs.push(d[i]);
-    gs.push(d[i + 1]);
-    bs.push(d[i + 2]);
-  };
-  for (let x = 0; x < W; x++) edge(x, 0), edge(x, H - 1);
-  for (let y = 0; y < H; y++) edge(0, y), edge(W - 1, y);
-  const med = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
-  const br = med(rs), bg = med(gs), bb = med(bs);
-  const dist = (p: number) => Math.abs(d[p * 4] - br) + Math.abs(d[p * 4 + 1] - bg) + Math.abs(d[p * 4 + 2] - bb);
-  const tol = 6 + tolerance * 2.4; // 0–100 → 6–246 (suma de las 3 diferencias)
-  const SOFT = 30; // franja de borde suave, para que el contorno no quede serruchado
-
-  // Relleno desde los bordes.
-  const bgMask = new Uint8Array(W * H);
-  const stack = new Int32Array(W * H);
-  let top = 0;
-  const seed = (p: number) => {
-    if (!bgMask[p] && dist(p) <= tol) (bgMask[p] = 1), (stack[top++] = p);
-  };
-  for (let x = 0; x < W; x++) seed(x), seed((H - 1) * W + x);
-  for (let y = 0; y < H; y++) seed(y * W), seed(y * W + W - 1);
-  while (top) {
-    const p = stack[--top];
-    const x = p % W;
-    if (x > 0) seed(p - 1);
-    if (x < W - 1) seed(p + 1);
-    if (p >= W) seed(p - W);
-    if (p < W * (H - 1)) seed(p + W);
-  }
-  let removed = 0;
-  for (let p = 0; p < W * H; p++) {
-    if (bgMask[p]) {
-      d[p * 4 + 3] = 0;
-      removed++;
-      continue;
-    }
-    // Píxeles del dibujo que tocan el fondo: transparencia parcial según cuánto se parecen al fondo.
-    const x = p % W;
-    const touches = (x > 0 && bgMask[p - 1]) || (x < W - 1 && bgMask[p + 1]) || (p >= W && bgMask[p - W]) || (p < W * (H - 1) && bgMask[p + W]);
-    if (touches) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * Math.min(1, Math.max(0, (dist(p) - tol) / SOFT)));
-  }
-  if (removed < W * H * 0.01) throw new Error('No se encontró un fondo liso para quitar.');
-  if (removed > W * H * 0.97) throw new Error('Se borraba casi todo: bajá la sensibilidad.');
-  g.putImageData(data, 0, 0);
+  const W = s.image.width, H = s.image.height;
+  const c = eraseFlatBackground(s.image, W, H, tolerance);
   const t = await trim(c, W, H);
   return { ...s, id: uid(), image: t.image, shaped: true, aspect: t.image.width / t.image.height };
 }

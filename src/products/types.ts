@@ -115,6 +115,8 @@ export interface ProductConfig {
   designs?: boolean;
   /** Permite escribir una medida a mano (ej.: un círculo del diámetro que se quiera). */
   customSize?: boolean;
+  /** Ofrece quitar el fondo liso de la imagen subida. */
+  bgRemoval?: boolean;
   /** Lugares separados para subir archivos (ej.: Frente y Dorso). Si no está, hay una sola zona. */
   fileSlots?: FileSlot[];
   /** Páginas esperadas, para el control previo. */

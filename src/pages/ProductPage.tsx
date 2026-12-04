@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileDrop } from '../components/FileDrop';
 import { FileSlots, SlotView } from '../components/FileSlots';
 import { DesignPicker } from '../components/DesignPicker';
+import { BackgroundRemover } from '../components/BackgroundRemover';
+import { removeBackgroundFile } from '../lib/image/background';
+import { isPdf } from '../lib/pdf/read';
 import { Design, designFileFor, getDesign } from '../lib/designs/store';
 import { formatWindow } from '../products/polaroids';
 import { PreflightCard } from '../components/PreflightCard';
@@ -36,6 +39,46 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
   const [exported, setExported] = useState(false);
   const [queueing, setQueueing] = useState(false);
   const f = useFileAnalysis();
+
+  // Archivos subidos (productos de una sola zona) y, si se quitó el fondo, el original para deshacer.
+  const [rawFiles, setRawFiles] = useState<File[]>([]);
+  const [bg, setBg] = useState<{ original: File; tol: number } | null>(null);
+  const [bgBusy, setBgBusy] = useState(false);
+
+  function loadFiles(files: File[]) {
+    setBg(null);
+    setRawFiles(files);
+    f.load(files);
+  }
+  function clearFiles() {
+    setBg(null);
+    setRawFiles([]);
+    f.clear();
+  }
+  async function applyBackground(tol: number) {
+    const original = bg?.original ?? rawFiles[0];
+    if (!original) return;
+    setBgBusy(true);
+    try {
+      const out = await removeBackgroundFile(original, tol);
+      setBg({ original, tol });
+      setRawFiles([out]);
+      setExported(false);
+      f.load([out]);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'No se pudo quitar el fondo.');
+    } finally {
+      setBgBusy(false);
+    }
+  }
+  function undoBackground() {
+    if (!bg) return;
+    const original = bg.original;
+    setBg(null);
+    setRawFiles([original]);
+    setExported(false);
+    f.load([original]);
+  }
 
   // Lugares de archivo (ej.: Frente / Dorso): qué archivo hay en cada uno.
   const slotDefs = product.fileSlots;
@@ -303,9 +346,18 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
             loading={f.loading}
               progress={f.progress}
             error={f.error}
-            onFiles={f.load}
-            onClear={f.clear}
+            onFiles={loadFiles}
+            onClear={clearFiles}
           />
+          )}
+          {product.bgRemoval && !slotDefs && rawFiles.length === 1 && !isPdf(rawFiles[0]) && (
+            <BackgroundRemover
+              file={rawFiles[0]}
+              appliedTol={bg?.tol ?? null}
+              busy={bgBusy}
+              onApply={(tol) => void applyBackground(tol)}
+              onUndo={undoBackground}
+            />
           )}
           {product.designs && (
             <DesignPicker

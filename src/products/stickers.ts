@@ -15,6 +15,8 @@ export const stickers: ProductConfig = {
   ],
   // Además de la lista, se puede escribir cualquier medida (ej.: un círculo de 45 mm).
   customSize: true,
+  // Un JPG con fondo blanco se puede dejar sin fondo antes de armar la plancha.
+  bgRemoval: true,
   sheets: ['A4', 'A3'],
   defaultSheet: 'A4',
   bleed: 0,
