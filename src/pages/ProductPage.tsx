@@ -13,7 +13,7 @@ import { StatsBar } from '../components/StatsBar';
 import { useFileAnalysis } from '../hooks/useFileAnalysis';
 import { contourSvg } from '../lib/contour';
 import { download, exportName, exportPdf } from '../lib/pdf/export';
-import { JobSettings, buildPlan, defaultSettings } from '../lib/plan';
+import { JobSettings, buildPlan, defaultSettings, resolveSize } from '../lib/plan';
 import { preflight } from '../lib/preflight';
 import { SHEETS } from '../lib/sheets';
 import { addToQueue, saveTemplate } from '../lib/templates';
@@ -54,7 +54,7 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
     return slotFileIdx.map((r) => (r.count ? { start: starts[r.first], end: starts[r.first + r.count] ?? total } : null));
   }, [slotDefs, slotFileIdx, f.file]);
   const slotPages = useMemo(() => slotRanges?.map((r) => (r ? r.start : null)), [slotRanges]);
-  const size = product.sizes[settings.sizeIndex] ?? product.sizes[0];
+  const size = resolveSize(product, settings);
   const plan = useMemo(
     () => buildPlan(product, settings, pages, slotPages, slotRanges),
     [product, settings, pages, slotPages, slotRanges],

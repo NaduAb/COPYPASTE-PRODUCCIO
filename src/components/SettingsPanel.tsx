@@ -1,4 +1,5 @@
-import { BleedFix, JobSettings, bleedFixFor } from '../lib/plan';
+import { BleedFix, JobSettings, bleedFixFor, customLabel, resolveSize } from '../lib/plan';
+import type { Shape, SizeOption } from '../products/types';
 import { SHEETS } from '../lib/sheets';
 import type { ProductConfig } from '../products/types';
 import { Stepper } from './Stepper';
@@ -47,7 +48,20 @@ export function SettingsPanel({ product, settings, onChange, onReset, sides }: P
             {s.label}
           </button>
         ))}
+        {product.customSize && (
+          <button
+            className="pill"
+            aria-pressed={settings.sizeIndex === -1}
+            // Arranca con la medida que estaba elegida, para ajustarla desde ahí.
+            onClick={() => onChange({ sizeIndex: -1, customSize: settings.customSize ?? withLabel({ ...resolveSize(product, settings) }) })}
+          >
+            Personalizada
+          </button>
+        )}
       </div>
+      {settings.sizeIndex === -1 && settings.customSize && (
+        <CustomSize value={settings.customSize} onChange={(customSize) => onChange({ customSize })} />
+      )}
 
       {product.sheets.length > 1 && (
         <>
@@ -170,5 +184,72 @@ export function SettingsPanel({ product, settings, onChange, onReset, sides }: P
         )}
       </div>
     </section>
+  );
+}
+
+const withLabel = (c: SizeOption): SizeOption => ({ ...c, label: customLabel(c) });
+
+const SHAPES: [Shape, string][] = [
+  ['circle', 'Círculo'],
+  ['round', 'Redondeado'],
+  ['rect', 'Rectángulo'],
+];
+
+/** Medida escrita a mano: forma y medidas (el círculo, por su diámetro). */
+function CustomSize({ value, onChange }: { value: SizeOption; onChange: (v: SizeOption) => void }) {
+  const shape = value.shape ?? 'rect';
+  const set = (p: Partial<SizeOption>) => onChange(withLabel({ ...value, ...p }));
+  return (
+    <div className="subsection">
+      <div className="pills" role="group" aria-label="Forma">
+        {SHAPES.map(([id, label]) => (
+          <button
+            key={id}
+            className="pill"
+            aria-pressed={shape === id}
+            onClick={() =>
+              set(
+                id === 'circle'
+                  ? { shape: id, w: Math.max(value.w, value.h), h: Math.max(value.w, value.h) }
+                  : { shape: id, radius: id === 'round' ? (value.radius ?? 6) : undefined },
+              )
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {shape === 'circle' ? (
+        <div className="settings-row">
+          <span className="label">Diámetro</span>
+          <Stepper label="diámetro" unit="mm" step={1} min={5} max={280} value={value.w} onChange={(d) => set({ w: d, h: d })} />
+        </div>
+      ) : (
+        <>
+          <div className="settings-row">
+            <span className="label">Ancho</span>
+            <Stepper label="ancho" unit="mm" step={1} min={5} max={400} value={value.w} onChange={(w) => set({ w })} />
+          </div>
+          <div className="settings-row">
+            <span className="label">Alto</span>
+            <Stepper label="alto" unit="mm" step={1} min={5} max={400} value={value.h} onChange={(h) => set({ h })} />
+          </div>
+          {shape === 'round' && (
+            <div className="settings-row">
+              <span className="label">Radio de las esquinas</span>
+              <Stepper
+                label="radio de las esquinas"
+                unit="mm"
+                step={0.5}
+                min={0.5}
+                max={Math.min(value.w, value.h) / 2}
+                value={value.radius ?? 6}
+                onChange={(radius) => set({ radius })}
+              />
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }

@@ -113,6 +113,8 @@ export interface ProductConfig {
   acceptImages: boolean;
   /** Usa diseños de la biblioteca (marcos con hueco para la foto). */
   designs?: boolean;
+  /** Permite escribir una medida a mano (ej.: un círculo del diámetro que se quiera). */
+  customSize?: boolean;
   /** Lugares separados para subir archivos (ej.: Frente y Dorso). Si no está, hay una sola zona. */
   fileSlots?: FileSlot[];
   /** Páginas esperadas, para el control previo. */

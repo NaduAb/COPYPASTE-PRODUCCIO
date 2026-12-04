@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useCloudVersion } from '../lib/cloud/useCloud';
 import { download } from '../lib/pdf/export';
 import { SHEETS } from '../lib/sheets';
+import { resolveSize } from '../lib/plan';
 import { Template, deleteTemplate, exportTemplatesJson, importTemplatesJson, listTemplates } from '../lib/templates';
 import { getProduct } from '../products';
 
@@ -65,7 +66,7 @@ export function Plantillas({ onUse, notify }: Props) {
                   <tr key={t.id}>
                     <td style={{ fontWeight: 800 }}>{t.name}</td>
                     <td>{p?.name ?? t.productId}</td>
-                    <td>{p?.sizes[s.sizeIndex]?.label ?? '—'}</td>
+                    <td>{p ? resolveSize(p, s).label : '—'}</td>
                     <td>{SHEETS[s.sheet]?.label ?? s.sheet}</td>
                     <td>
                       {s.bleed} / {s.gap} / {s.margin} mm

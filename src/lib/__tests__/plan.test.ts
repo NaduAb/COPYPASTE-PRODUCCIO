@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apply } from '../affine';
-import { buildPlan, defaultSettings, fitMatrix, mapRect } from '../plan';
+import { buildPlan, defaultSettings, fitMatrix, mapRect, customLabel, resolveSize } from '../plan';
 import { cropMarks, innerCropMarks } from '../marks';
 import { impose } from '../impose';
 import { SHEETS } from '../sheets';
@@ -319,5 +319,15 @@ describe('polaroids con diseño de la biblioteca', () => {
     const s = { ...defaultSettings(polaroids), options: { diseno: 'x', disenoVentana: '3.7,3.6,62.5,77.2' } };
     const plan = buildPlan(polaroids, s, [page(0, 100, 150)], [0, null, null], [{ start: 0, end: 1 }, null, null]);
     expect(plan.sheets[0].placements[0].clip.w).toBeCloseTo(62);
+  });
+});
+
+describe('medida personalizada', () => {
+  it('usa la medida escrita a mano cuando sizeIndex es -1', () => {
+    const custom = { label: customLabel({ w: 45, h: 45, shape: 'circle' }), w: 45, h: 45, shape: 'circle' as const };
+    expect(custom.label).toBe('Círculo Ø 45');
+    expect(resolveSize(stickers, { sizeIndex: -1, customSize: custom })).toBe(custom);
+    expect(resolveSize(stickers, { sizeIndex: 1 })).toBe(stickers.sizes[1]);
+    expect(customLabel({ w: 60.5, h: 40, shape: 'round' })).toBe('60,5 × 40 redondeado');
   });
 });

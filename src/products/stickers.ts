@@ -13,6 +13,8 @@ export const stickers: ProductConfig = {
     { label: 'Cuadrado 60', w: 60, h: 60, shape: 'round', radius: 6 },
     { label: 'Rect. 80 × 40', w: 80, h: 40, shape: 'rect' },
   ],
+  // Además de la lista, se puede escribir cualquier medida (ej.: un círculo de 45 mm).
+  customSize: true,
   sheets: ['A4', 'A3'],
   defaultSheet: 'A4',
   bleed: 0,

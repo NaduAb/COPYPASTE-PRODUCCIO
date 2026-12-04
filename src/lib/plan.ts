@@ -12,7 +12,10 @@ import type { PreparedItem, PreparedJob, ProductConfig, Rotation, Shape, SizeOpt
 export type BleedFix = 'none' | 'scale' | 'mirror';
 
 export interface JobSettings {
+  /** Medida elegida de la lista del producto; −1 = medida personalizada (customSize). */
   sizeIndex: number;
+  /** Medida escrita a mano, cuando sizeIndex es −1. */
+  customSize?: SizeOption;
   sheet: SheetId;
   bleed: number;
   gap: number;
@@ -184,6 +187,19 @@ function mirrorCell(c: Cell, sheetW: number): Cell {
   };
 }
 
+/** Medida del trabajo: la elegida de la lista o la personalizada. */
+export function resolveSize(product: ProductConfig, s: Pick<JobSettings, 'sizeIndex' | 'customSize'>): SizeOption {
+  if (s.sizeIndex === -1 && s.customSize) return s.customSize;
+  return product.sizes[s.sizeIndex] ?? product.sizes[0];
+}
+
+/** Nombre de una medida personalizada (ej.: "Círculo Ø 45", "60 × 40 redondeado"). */
+export function customLabel(c: Pick<SizeOption, 'w' | 'h' | 'shape'>): string {
+  const n = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
+  if (c.shape === 'circle') return `Círculo Ø ${n(c.w)}`;
+  return `${n(c.w)} × ${n(c.h)}${c.shape === 'round' ? ' redondeado' : ''}`;
+}
+
 export function buildPlan(
   product: ProductConfig,
   settings: JobSettings,
@@ -191,7 +207,7 @@ export function buildPlan(
   slotPages?: (number | null)[],
   slotRanges?: ({ start: number; end: number } | null)[],
 ): Plan {
-  const size = product.sizes[settings.sizeIndex] ?? product.sizes[0];
+  const size = resolveSize(product, settings);
   const base = SHEETS[settings.sheet];
   // Pliego horizontal: se intercambian ancho y alto (el rollo no tiene orientación).
   const sheetSpec = settings.landscape && base.h !== null ? { ...base, w: base.h, h: base.w } : base;
