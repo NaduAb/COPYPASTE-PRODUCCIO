@@ -15,13 +15,20 @@ export const tarjetas: ProductConfig = {
     { label: '85 × 55', w: 85, h: 55 },
   ],
   sheets: ['A3', 'A4'],
-  defaultSheet: 'A3',
+  // Al entrar: A4 horizontal con 90 × 50 (la primera medida).
+  defaultSheet: 'A4',
+  defaultLandscape: true,
   bleed: 0,
   gap: 0,
   margin: 0,
   marks: 'crop',
   // Cruces al 50 % para que no se noten si el corte se corre.
   markOpacity: 0.5,
+  // 1 o 2 mm de fondo hacia afuera de la grilla, por si el dorso no cae justo sobre el frente.
+  outerSafety: [0, 1, 2],
+  // Sin Sangrado, Demasía, Separación ni Margen: tarjetas pegadas, al corte y centradas
+  // (el fondo de más del borde exterior reemplaza a la demasía).
+  fixedSettings: ['bleed', 'bleedFix', 'gap', 'margin'],
   defaultQty: 100,
   qtyLabel: 'Cantidad de tarjetas',
   multiFile: true,

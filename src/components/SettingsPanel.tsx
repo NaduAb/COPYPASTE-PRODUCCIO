@@ -128,6 +128,19 @@ export function SettingsPanel({ product, settings, onChange, onReset, sides }: P
             </div>
           </div>
         )}
+        {product.outerSafety && (
+          <div className="subsection">
+            <span className="label">Fondo de más en el borde exterior</span>
+            <span className="hint">Extiende el diseño hacia afuera de la grilla en la cara sin marcas de corte, por si no cae justo sobre la otra. No cambia la cantidad.</span>
+            <div className="pills" role="group" aria-label="Fondo de más en el borde exterior">
+              {product.outerSafety.map((mm) => (
+                <button key={mm} className="pill btn-sm" aria-pressed={(settings.outerBleed ?? 0) === mm} onClick={() => onChange({ outerBleed: mm })}>
+                  {mm ? `${mm} mm` : 'No'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {!hidden('bleed') && !product.cutSafety && (
         <div className="settings-row">
           <span className="label">Sangrado</span>

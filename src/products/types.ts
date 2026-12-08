@@ -133,6 +133,11 @@ export interface ProductConfig {
    * de la imagen, por si el corte no es exacto. Reemplaza a Sangrado y Demasía en el panel.
    */
   cutSafety?: number[];
+  /**
+   * Fondo de más sólo en el borde exterior de la grilla (mm), como botones (ej.: [0, 1, 2]).
+   * Para el desfase del doble faz: las piezas siguen pegadas y la cantidad no cambia.
+   */
+  outerSafety?: number[];
   /** Opciones que no se muestran: se usan siempre los valores del producto (demasía: no agregar). */
   fixedSettings?: ('bleed' | 'bleedFix' | 'gap' | 'margin')[];
   /** Lugares separados para subir archivos (ej.: Frente y Dorso). Si no está, hay una sola zona. */

@@ -34,6 +34,8 @@ export interface JobSettings {
   innerMarks?: boolean;
   /** Pliego horizontal (se intercambian ancho y alto). No aplica al rollo. */
   landscape?: boolean;
+  /** Fondo de más en el borde exterior de la grilla (mm), si el producto lo ofrece. */
+  outerBleed?: number;
 }
 
 /** Demasía que se aplica a una cara. */
@@ -141,6 +143,45 @@ function mirrorMatrices(src: Rect): Matrix[] {
   const T: Matrix = [1, 0, 0, -1, 0, 2 * (src.y + e)];
   const B: Matrix = [1, 0, 0, -1, 0, 2 * (src.y + src.h - e)];
   return [L, R, T, B, compose(L, T), compose(R, T), compose(L, B), compose(R, B)];
+}
+
+/** Contorno de la grilla (bordes de corte de afuera). */
+function gridBounds(cells: Cell[]) {
+  return {
+    left: Math.min(...cells.map((c) => c.trim.x)),
+    right: Math.max(...cells.map((c) => c.trim.x + c.trim.w)),
+    top: Math.min(...cells.map((c) => c.trim.y)),
+    bottom: Math.max(...cells.map((c) => c.trim.y + c.trim.h)),
+  };
+}
+
+/**
+ * Fondo de más sólo hacia afuera de la grilla (para el desfase del doble faz): la pieza que está
+ * en el contorno se extiende `outer` mm por ese lado, sin salirse del pliego. Usa el sangrado del
+ * archivo si lo trae; si no, espeja el borde.
+ */
+function extendOuter(
+  pl: Placement,
+  page: PageInfo,
+  cell: Cell,
+  b: { left: number; right: number; top: number; bottom: number },
+  outer: number,
+  size: SizeOption,
+  bleed: number,
+  sheetW: number,
+  sheetH: number,
+): Placement {
+  const near = (a: number, v: number) => Math.abs(a - v) < 1e-3;
+  const t = cell.trim;
+  let x0 = pl.clip.x, y0 = pl.clip.y, x1 = pl.clip.x + pl.clip.w, y1 = pl.clip.y + pl.clip.h;
+  if (near(t.x, b.left)) x0 = Math.max(0, Math.min(x0, t.x - outer));
+  if (near(t.x + t.w, b.right)) x1 = Math.min(sheetW, Math.max(x1, t.x + t.w + outer));
+  if (near(t.y, b.top)) y0 = Math.max(0, Math.min(y0, t.y - outer));
+  if (near(t.y + t.h, b.bottom)) y1 = Math.min(sheetH, Math.max(y1, t.y + t.h + outer));
+  if (x0 === pl.clip.x && y0 === pl.clip.y && x1 === pl.clip.x + pl.clip.w && y1 === pl.clip.y + pl.clip.h) return pl;
+  const src = resolveTrim(page, size.w, size.h, bleed);
+  const mirrors = pl.mirrors.length || src.hasBleed ? pl.mirrors : mirrorMatrices(src.trim).map((m) => compose(pl.matrix, m));
+  return { ...pl, clip: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, mirrors };
 }
 
 export function placeItem(
@@ -305,22 +346,26 @@ export function buildPlan(
       const cells = layout.cells.map((c) => (mirror ? mirrorCell(c, layout.sheetW) : c));
       const placements: Placement[] = [];
       const usedCells: Cell[] = [];
+      // Con varias caras, la elección del usuario manda; si no eligió, la del producto (el frente).
+      const sideHasMarks =
+        sides.length > 1 && settings.marksSide ? settings.marksSide === 'ambas' || settings.marksSide === side.name : side.marks;
+      const drawMarks = settings.marksOn && sideHasMarks;
+      // El fondo de más del borde exterior va sólo en la cara sin marcas de corte.
+      const outer = product.outerSafety && !drawMarks ? Math.max(0, settings.outerBleed ?? 0) : 0;
+      const bounds = outer ? gridBounds(cells) : null;
       for (let i = 0; i < cells.length; i++) {
         // Si todo es el mismo diseño, se llena el pliego completo (los sobrantes salen de regalo).
         const item = allSame ? side.items[0] : side.items[n * perSheet + i];
         if (!allSame && !item) break;
         usedCells.push(cells[i]);
         if (item && pages[item.page]) {
-          placements.push(placeItem(item, pages[item.page], cells[i], cellRot, size, bleed, bleedFixFor(settings, side.name)));
+          const pl = placeItem(item, pages[item.page], cells[i], cellRot, size, bleed, bleedFixFor(settings, side.name));
+          placements.push(bounds ? extendOuter(pl, pages[item.page], cells[i], bounds, outer, size, bleed, layout.sheetW, layout.sheetH) : pl);
           for (const ov of item.overlays ?? []) {
             if (pages[ov.page]) placements.push(placeOverlay(ov.rect, pages[ov.page], cells[i], cellRot, size));
           }
         }
       }
-      // Con varias caras, la elección del usuario manda; si no eligió, la del producto (el frente).
-      const sideHasMarks =
-        sides.length > 1 && settings.marksSide ? settings.marksSide === 'ambas' || settings.marksSide === side.name : side.marks;
-      const drawMarks = settings.marksOn && sideHasMarks;
       sheets.push({
         side: side.name,
         number: n + 1,

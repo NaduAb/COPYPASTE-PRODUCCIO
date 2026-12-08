@@ -19,7 +19,10 @@ const page = (index: number, w: number, h: number): PageInfo => ({
 });
 
 /** Ajustes de tarjetas con sangrado 2 y margen 8 (los tests de geometría dependen de esto). */
-const tarj = (extra = {}) => ({ ...defaultSettings(tarjetas), bleed: 2, margin: 8, ...extra });
+// Tarjetas con sangrado y margen editables, para probar cómo se arma el pliego
+// (en la app, Tarjetas tiene esas opciones fijas).
+const tarjLibre = { ...tarjetas, fixedSettings: undefined };
+const tarj = (extra = {}) => ({ ...defaultSettings(tarjetas), sheet: 'A3' as const, landscape: false, bleed: 2, margin: 8, ...extra });
 const stick = () => ({ ...defaultSettings(stickers), bleed: 2, margin: 16 });
 
 describe('defaults', () => {
@@ -68,7 +71,7 @@ describe('mapRect', () => {
 describe('buildPlan', () => {
   it('tarjetas frente y dorso: 2 pliegos, dorso espejado y girado al revés', () => {
     const s = tarj({ qty: 100 });
-    const plan = buildPlan(tarjetas, s, [page(0, 94, 54), page(1, 94, 54)]);
+    const plan = buildPlan(tarjLibre, s, [page(0, 94, 54), page(1, 94, 54)]);
     expect(plan.ok).toBe(true);
     expect(plan.sheets.map((x) => x.side)).toEqual(['Frente', 'Dorso']);
     expect(plan.sheets[0].copies).toBe(5);
@@ -108,7 +111,7 @@ describe('buildPlan', () => {
   });
 
   it('tarjeta vertical en celda girada (A3): frente y dorso quedan derechos', () => {
-    const plan = buildPlan(tarjetas, tarj(), [page(0, 54, 94), page(1, 54, 94)]);
+    const plan = buildPlan(tarjLibre, tarj(), [page(0, 54, 94), page(1, 54, 94)]);
     expect(plan.layout.rotated).toBe(true); // celdas verticales de 54 × 94
     for (const sheet of plan.sheets) {
       const c = sheet.cells[0];
@@ -121,7 +124,7 @@ describe('buildPlan', () => {
 
   it('tarjeta vertical en celda apaisada (A4): frente y dorso giran en sentidos opuestos', () => {
     const s = tarj({ sheet: 'A4' as const });
-    const plan = buildPlan(tarjetas, s, [page(0, 54, 94), page(1, 54, 94)]);
+    const plan = buildPlan(tarjLibre, s, [page(0, 54, 94), page(1, 54, 94)]);
     expect(plan.layout.rotated).toBe(false);
     const [fx] = apply(plan.sheets[0].placements[0].matrix, 27, 2);
     const [dx] = apply(plan.sheets[1].placements[0].matrix, 27, 2);
@@ -132,13 +135,13 @@ describe('buildPlan', () => {
     expect(dx).toBeGreaterThan(d.x + d.w / 2);
   });
 
-  it('demasía solo en el dorso y marcas solo en el dorso', () => {
+  it('tarjetas no agrega demasía aunque una plantilla vieja la pida; marcas solo en el dorso', () => {
     // Frente y dorso al corte (90×50, sin sangrado en el archivo)
     const s = tarj({ bleedFixBySide: { Dorso: 'mirror' }, marksSide: 'Dorso' });
     const plan = buildPlan(tarjetas, s, [page(0, 90, 50), page(1, 90, 50)]);
     const [front, back] = plan.sheets;
     expect(front.placements[0].mirrors).toHaveLength(0);
-    expect(back.placements[0].mirrors).toHaveLength(8);
+    expect(back.placements[0].mirrors).toHaveLength(0);
     expect(front.cropLines).toHaveLength(0);
     expect(back.cropLines.length).toBeGreaterThan(0);
   });
@@ -188,7 +191,7 @@ describe('buildPlan', () => {
   });
 
   it('marcas de corte: una por línea, sin duplicar', () => {
-    const plan = buildPlan(tarjetas, tarj(), [page(0, 94, 54)]);
+    const plan = buildPlan(tarjLibre, tarj(), [page(0, 94, 54)]);
     const lines = cropMarks(plan.layout);
     // 5 columnas → 10 líneas verticales (arriba y abajo) + 4 filas → 8 horizontales (izq. y der.)
     expect(lines).toHaveLength(10 * 2 + 8 * 2);
@@ -419,5 +422,74 @@ describe('stickers: fondo de más para el corte', () => {
     const p = buildPlan(stickers, s, [page]);
     expect(p.sheets[0].placements[0].clip.w).toBeCloseTo(p.layout.cells[0].trim.w + 2);
     expect(p.warnings.some((w) => w.includes('fondo de más'))).toBe(true);
+  });
+});
+
+describe('tarjetas: fondo de más en el borde exterior', () => {
+  const pg = (index: number) => ({ index, w: 90, h: 50, boxPt: { left: 0, bottom: 0, right: 255.1, top: 141.7 } });
+  const pages = [pg(0), pg(1)];
+  const base = defaultSettings(tarjetas);
+
+  for (const mm of [1, 2]) {
+    it(`${mm} mm: sólo se extienden los lados de afuera de la cara sin marcas, sin cambiar la cantidad`, () => {
+      const sin = buildPlan(tarjetas, base, pages);
+      const con = buildPlan(tarjetas, { ...base, outerBleed: mm }, pages);
+      expect(con.layout.perSheet).toBe(sin.layout.perSheet);
+      expect(con.sheets.map((s) => s.side)).toEqual(['Frente', 'Dorso']);
+      // El frente lleva las marcas: queda igual.
+      con.sheets[0].placements.forEach((p, i) => {
+        expect(p.mirrors.length).toBe(0);
+        expect(p.clip.w).toBeCloseTo(sin.sheets[0].placements[i].clip.w);
+      });
+      for (const sheet of con.sheets.slice(1)) {
+        const cells = sheet.cells;
+        const L = Math.min(...cells.map((c) => c.trim.x)), R = Math.max(...cells.map((c) => c.trim.x + c.trim.w));
+        const T = Math.min(...cells.map((c) => c.trim.y)), B = Math.max(...cells.map((c) => c.trim.y + c.trim.h));
+        sheet.placements.forEach((p, i) => {
+          const t = cells[i].trim;
+          const want = {
+            x0: Math.abs(t.x - L) < 1e-3 ? t.x - mm : t.x,
+            x1: Math.abs(t.x + t.w - R) < 1e-3 ? t.x + t.w + mm : t.x + t.w,
+            y0: Math.abs(t.y - T) < 1e-3 ? t.y - mm : t.y,
+            y1: Math.abs(t.y + t.h - B) < 1e-3 ? t.y + t.h + mm : t.y + t.h,
+          };
+          expect(p.clip.x).toBeCloseTo(want.x0);
+          expect(p.clip.y).toBeCloseTo(want.y0);
+          expect(p.clip.x + p.clip.w).toBeCloseTo(want.x1);
+          expect(p.clip.y + p.clip.h).toBeCloseTo(want.y1);
+          const outside = want.x0 < t.x || want.y0 < t.y || want.x1 > t.x + t.w || want.y1 > t.y + t.h;
+          expect(p.mirrors.length > 0).toBe(outside);
+        });
+      }
+    });
+  }
+
+  it('si las marcas van en el dorso, el fondo de más va en el frente; con marcas en las dos, en ninguna', () => {
+    const enDorso = buildPlan(tarjetas, { ...base, outerBleed: 2, marksSide: 'Dorso' }, pages);
+    expect(enDorso.sheets[0].placements.some((p) => p.mirrors.length > 0)).toBe(true);
+    expect(enDorso.sheets[1].placements.every((p) => p.mirrors.length === 0)).toBe(true);
+    const ambas = buildPlan(tarjetas, { ...base, outerBleed: 2, marksSide: 'ambas' }, pages);
+    for (const s of ambas.sheets) expect(s.placements.every((p) => p.mirrors.length === 0)).toBe(true);
+  });
+
+  it('sin la opción, todo queda como antes', () => {
+    const p = buildPlan(tarjetas, base, pages);
+    for (const s of p.sheets) s.placements.forEach((pl) => expect(pl.mirrors.length).toBe(0));
+  });
+});
+
+describe('tarjetas: opciones fijas', () => {
+  it('al entrar: A4 horizontal con 90 × 50', () => {
+    const d = defaultSettings(tarjetas);
+    expect(d.sheet).toBe('A4');
+    expect(d.landscape).toBe(true);
+    expect(resolveSize(tarjetas, d).label).toBe('90 × 50');
+  });
+
+  it('sangrado, demasía, separación y margen quedan en 0 aunque la plantilla traiga otros', () => {
+    const s = withFixedSettings(tarjetas, { ...defaultSettings(tarjetas), bleed: 2, bleedFix: 'mirror', gap: 3, margin: 8 });
+    expect([s.bleed, s.gap, s.margin, s.bleedFix]).toEqual([0, 0, 0, 'none']);
+    const plan = buildPlan(tarjetas, { ...defaultSettings(tarjetas), bleed: 2, margin: 8 }, [page(0, 90, 50)]);
+    expect(plan.layout.perSheet).toBe(12); // A4 horizontal: 3 × 4 pegadas
   });
 });

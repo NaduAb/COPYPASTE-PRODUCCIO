@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NestShape, Placement, dilate, nest, nestBest, rotateMask } from '../stickers/nest';
+import { NestShape, Placement, dilate, nest, nestBest, rotateMask, spreadLastSheet } from '../stickers/nest';
 
 const rect = (id: string, w: number, h: number, qty: number): NestShape => ({ id, w, h, qty, mask: new Uint8Array(w * h).fill(1) });
 
@@ -96,5 +96,60 @@ describe('nest', () => {
     const comoRect = nest([rect('R', 20, 20, 40)], { ...opts, gap: 1 });
     const porHoja = (r: ReturnType<typeof nest>) => r.placements.filter((p) => p.sheet === 0).length;
     expect(porHoja(conForma)).toBeGreaterThan(porHoja(comoRect));
+  });
+});
+
+/** Dilatación de referencia (disco estampado en cada celda), para comparar con la rápida. */
+function dilateRef(mask: Uint8Array, w: number, h: number, r: number) {
+  const W = w + 2 * r, H = h + 2 * r;
+  const out = new Uint8Array(W * H);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      if (!mask[j * w + i]) continue;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + r) out[(j + r + dy) * W + i + r + dx] = 1;
+    }
+  return out;
+}
+
+describe('dilatación rápida y reparto en la hoja', () => {
+  it('la dilatación por tramos da exactamente lo mismo que estampar el disco', () => {
+    const shapes = [ell('L', 13, 4, 1), rect('r', 7, 3, 1), { id: 'x', w: 5, h: 5, qty: 1, mask: new Uint8Array([1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1]) }];
+    for (const s of shapes)
+      for (const r of [1, 2, 5, 9]) expect([...dilate(s.mask, s.w, s.h, r).mask]).toEqual([...dilateRef(s.mask, s.w, s.h, r)]);
+  });
+
+  it('reparte parejo: todas siguen en la hoja, sin choques, con más separación y centradas', () => {
+    const shapes = [rect('a', 12, 8, 3), ell('L', 14, 4, 2), rect('b', 6, 10, 2)];
+    const base = nestBest(shapes, opts);
+    expect(base.sheets).toBe(1);
+    const r = spreadLastSheet(shapes, opts, base);
+    expect(r.placements.length).toBe(base.placements.length);
+    const seen = new Set<string>();
+    for (const p of r.placements)
+      for (const [x, y] of cells(shapes, p)) {
+        expect(x).toBeGreaterThanOrEqual(opts.margin);
+        expect(y).toBeGreaterThanOrEqual(opts.margin);
+        expect(x).toBeLessThan(opts.sheetW - opts.margin);
+        expect(y).toBeLessThan(opts.sheetH - opts.margin);
+        const k = `${x},${y}`;
+        expect(seen.has(k)).toBe(false);
+        seen.add(k);
+      }
+    // Ocupa mucho más alto que el acomodo apretado, y queda centrado (sobra lo mismo arriba y abajo).
+    const span = (ps: Placement[]) => Math.max(...ps.map((p) => p.y + p.h)) - Math.min(...ps.map((p) => p.y));
+    expect(span(r.placements)).toBeGreaterThan(span(base.placements));
+    const top = Math.min(...r.placements.map((p) => p.y)) - opts.margin;
+    const bottom = opts.sheetH - opts.margin - Math.max(...r.placements.map((p) => p.y + p.h));
+    expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1);
+  });
+
+  it('con varias hojas sólo se reparte la última', () => {
+    const shapes = [rect('a', 30, 30, 12)];
+    const base = nestBest(shapes, opts);
+    expect(base.sheets).toBeGreaterThan(1);
+    const r = spreadLastSheet(shapes, opts, base);
+    const first = (x: typeof r) => x.placements.filter((p) => p.sheet === 0).map((p) => `${p.x},${p.y}`).sort();
+    expect(first(r)).toEqual(first(base));
+    expect(r.placements.filter((p) => p.sheet === base.sheets - 1).length).toBe(base.placements.filter((p) => p.sheet === base.sheets - 1).length);
   });
 });

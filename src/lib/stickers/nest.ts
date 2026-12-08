@@ -24,6 +24,8 @@ export interface NestOptions {
   gap: number;
   /** Giros permitidos (grados): 0, 90, 180, 270. */
   rotations: number[];
+  /** Repartir parejo las piezas de la última hoja (si sobra lugar). */
+  spread?: boolean;
 }
 
 export interface Placement {
@@ -67,26 +69,41 @@ export function rotateMask(mask: Uint8Array, w: number, h: number, rot: number):
   return { mask: out, w: W, h: H };
 }
 
-/** Engorda una máscara con un disco de radio `r` celdas. La salida mide (w+2r) × (h+2r). */
+/**
+ * Engorda una máscara con un disco de radio `r` celdas. La salida mide (w+2r) × (h+2r).
+ * Se trabaja por tramos de cada fila (no píxel por píxel), así sirve también para radios grandes
+ * (ej.: al repartir los stickers en la hoja).
+ */
 export function dilate(mask: Uint8Array, w: number, h: number, r: number): { mask: Uint8Array; w: number; h: number } {
   if (r <= 0) return { mask, w, h };
   const W = w + 2 * r;
   const H = h + 2 * r;
   const out = new Uint8Array(W * H);
-  const disk: [number, number][] = [];
-  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + r) disk.push([dx, dy]);
+  // Medio ancho del disco en cada fila (mismo disco que antes: dx² + dy² ≤ r² + r).
+  const half: number[] = [];
+  for (let dy = -r; dy <= r; dy++) half.push(Math.floor(Math.sqrt(r * r + r - dy * dy)));
+  const runs = rowRuns(mask, w, h);
+  // Tramos de cada fila de salida, que después se juntan y se pintan una sola vez.
+  const spans: [number, number][][] = Array.from({ length: H }, () => []);
   for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      if (!mask[j * w + i]) continue;
-      // Solo los bordes de la pieza necesitan el disco; el interior ya queda cubierto.
-      const edge =
-        i === 0 || j === 0 || i === w - 1 || j === h - 1 || !mask[j * w + i - 1] || !mask[j * w + i + 1] || !mask[(j - 1) * w + i] || !mask[(j + 1) * w + i];
-      if (!edge) {
-        out[(j + r) * W + i + r] = 1;
-        continue;
-      }
-      for (const [dx, dy] of disk) out[(j + r + dy) * W + i + r + dx] = 1;
+    if (!runs[j].length) continue;
+    for (let k = 0; k <= 2 * r; k++) {
+      const row = spans[j + k];
+      const hw = half[k];
+      for (const [a, b] of runs[j]) row.push([a + r - hw, b + r + hw]);
     }
+  }
+  for (let y = 0; y < H; y++) {
+    const row = spans[y];
+    if (!row.length) continue;
+    row.sort((p, q) => p[0] - q[0]);
+    let [a, b] = row[0];
+    const paint = () => out.fill(1, y * W + Math.max(0, a), y * W + Math.min(W - 1, b) + 1);
+    for (let i = 1; i < row.length; i++) {
+      if (row[i][0] <= b + 1) b = Math.max(b, row[i][1]);
+      else paint(), ([a, b] = row[i]);
+    }
+    paint();
   }
   return { mask: out, w: W, h: H };
 }
@@ -270,4 +287,39 @@ export function nestBest(shapes: NestShape[], o: NestOptions): NestResult {
       best = r;
   }
   return best!;
+}
+
+/**
+ * Reparte parejo las piezas de la última hoja: busca la separación más grande con la que siguen
+ * entrando todas en esa hoja y después centra el conjunto en el área útil. Las hojas anteriores
+ * (llenas) no se tocan.
+ */
+export function spreadLastSheet(shapes: NestShape[], o: NestOptions, res: NestResult): NestResult {
+  if (!res.sheets) return res;
+  const last = res.sheets - 1;
+  const mine = res.placements.filter((p) => p.sheet === last);
+  if (!mine.length) return res;
+  const count = new Map<string, number>();
+  for (const p of mine) count.set(p.id, (count.get(p.id) ?? 0) + 1);
+  const subset = shapes.filter((s) => count.has(s.id)).map((s) => ({ ...s, qty: count.get(s.id)! }));
+
+  const usableW = o.sheetW - 2 * o.margin;
+  const usableH = o.sheetH - 2 * o.margin;
+  let best: Placement[] = mine.map((p) => ({ ...p, sheet: 0 }));
+  let lo = o.gap;
+  let hi = Math.max(o.gap + 1, Math.floor(Math.min(usableW, usableH) / 2));
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    const r = nestBest(subset, { ...o, gap: mid });
+    if (r.sheets === 1 && r.placements.length === mine.length) (lo = mid), (best = r.placements);
+    else hi = mid;
+  }
+
+  // Centrar el conjunto en el área útil.
+  const x0 = Math.min(...best.map((p) => p.x)), x1 = Math.max(...best.map((p) => p.x + p.w));
+  const y0 = Math.min(...best.map((p) => p.y)), y1 = Math.max(...best.map((p) => p.y + p.h));
+  const dx = o.margin + Math.floor((usableW - (x1 - x0)) / 2) - x0;
+  const dy = o.margin + Math.floor((usableH - (y1 - y0)) / 2) - y0;
+  const moved = best.map((p) => ({ ...p, sheet: last, x: p.x + dx, y: p.y + dy }));
+  return { ...res, placements: [...res.placements.filter((p) => p.sheet !== last), ...moved] };
 }

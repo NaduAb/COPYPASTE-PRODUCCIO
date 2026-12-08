@@ -42,6 +42,8 @@ interface Settings {
   border: number;
   rotate: boolean;
   transparent: boolean;
+  /** Repartir parejo los stickers de la última hoja, aunque sobre lugar. */
+  spread: boolean;
 }
 
 const SHEET_MM = { A4: { w: 210, h: 297 }, A3: { w: 297, h: 420 } };
@@ -69,7 +71,7 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 export function StickersMix({ notify }: { notify: (msg: string) => void }) {
   const [items, setItems] = useState<Item[]>([]);
-  const [s, setS] = useState<Settings>({ sheet: 'A4', margin: 10, gap: 3, border: 0, rotate: true, transparent: true });
+  const [s, setS] = useState<Settings>({ sheet: 'A4', margin: 10, gap: 3, border: 0, rotate: true, transparent: true, spread: true });
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [result, setResult] = useState<NestResult | null>(null);
@@ -162,11 +164,12 @@ export function StickersMix({ notify }: { notify: (msg: string) => void }) {
           margin: Math.ceil(s.margin / CELL_MM),
           gap: Math.ceil(s.gap / CELL_MM),
           rotations: s.rotate ? [0, 90, 180, 270] : [0],
+          spread: s.spread,
         },
       });
     }, 250);
     return () => clearTimeout(t);
-  }, [items, s.border, s.gap, s.margin, s.rotate, sheet.w, sheet.h, notify]);
+  }, [items, s.border, s.gap, s.margin, s.rotate, s.spread, sheet.w, sheet.h, notify]);
 
   // Vista previa de cada hoja.
   useEffect(() => {
@@ -429,6 +432,13 @@ export function StickersMix({ notify }: { notify: (msg: string) => void }) {
               <label className="switch">
                 <input type="checkbox" role="switch" checked={s.rotate} onChange={(e) => setS({ ...s, rotate: e.target.checked })} />
                 {s.rotate ? 'Sí' : 'No'}
+              </label>
+            </div>
+            <div className="settings-row">
+              <span className="label">Repartir en la hoja</span>
+              <label className="switch">
+                <input type="checkbox" role="switch" checked={s.spread} onChange={(e) => setS({ ...s, spread: e.target.checked })} />
+                {s.spread ? 'Sí' : 'No'}
               </label>
             </div>
             <div className="settings-row">
