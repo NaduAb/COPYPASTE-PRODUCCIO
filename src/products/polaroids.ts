@@ -26,6 +26,13 @@ export const parseWindow = (s?: string): Rect | null => {
 };
 export const formatWindow = (r: Rect) => [r.x, r.y, r.w, r.h].map((v) => v.toFixed(2)).join(',');
 
+/** Ventana de la foto: el hueco del diseño elegido o, si no hay, la del marco blanco. */
+export function polaroidWindow(size: { label: string; w: number; h: number }, options: Record<string, string>, withDesign: boolean): Rect {
+  const f = POLAROID_FRAMES[size.label] ?? { side: 4, top: 5, bottom: 18 };
+  const designWindow = withDesign ? parseWindow(options.disenoVentana) : null;
+  return designWindow ?? { x: f.side, y: f.top, w: size.w - 2 * f.side, h: size.h - f.top - f.bottom };
+}
+
 export const polaroids: ProductConfig = {
   id: 'polaroids',
   name: 'Polaroids',
@@ -39,6 +46,11 @@ export const polaroids: ProductConfig = {
   gap: 0,
   margin: 0,
   marks: 'crop',
+  // Marcas (cruces) al 50 % para que no se noten si el corte se corre.
+  markOpacity: 0.5,
+  photoFraming: true,
+  // Van pegadas y sin margen: no se muestran Demasía, Separación ni Margen.
+  fixedSettings: ['bleedFix', 'gap', 'margin'],
   defaultQty: 1,
   qtyLabel: 'Copias de cada foto',
   multiFile: true,
@@ -50,12 +62,11 @@ export const polaroids: ProductConfig = {
     { label: 'Diseño', hint: '', internal: true },
   ],
   expectedPages: { min: 1, max: 500 },
-  prepare({ pages, size, qty, slotRanges, options }) {
-    const f = POLAROID_FRAMES[size.label] ?? { side: 4, top: 5, bottom: 18 };
+  prepare({ pages, size, qty, slotRanges, options, adjust }) {
     const design = slotRanges?.[SLOT_DISENO] ?? null;
     const designWindow = design ? parseWindow(options.disenoVentana) : null;
     // Con diseño, la foto va en el hueco del diseño; si no, en la ventana del marco blanco.
-    const window = designWindow ?? { x: f.side, y: f.top, w: size.w - 2 * f.side, h: size.h - f.top - f.bottom };
+    const window = polaroidWindow(size, options, !!design);
     const below = window.y + window.h;
     const footerArea = {
       x: window.x + FOOTER_PADDING,
@@ -73,7 +84,7 @@ export const polaroids: ProductConfig = {
     const items: PreparedItem[] = [];
     if (photos) {
       for (let i = photos.start; i < photos.end; i++) {
-        items.push(...repeat<PreparedItem>({ page: i, fit: 'fill', rotate: 0, window, overlays: overlays.length ? overlays : undefined }, qty));
+        items.push(...repeat<PreparedItem>({ page: i, fit: 'fill', rotate: 0, window, adjust: adjust?.[i], overlays: overlays.length ? overlays : undefined }, qty));
       }
     }
     return { sides: [{ name: 'Polaroids', items, marks: true }] };

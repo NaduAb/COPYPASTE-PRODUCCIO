@@ -19,6 +19,8 @@ export const ploteos: ProductConfig = {
   gap: 10,
   margin: 0,
   marks: 'none',
+  // No se ofrece agregar demasía: el archivo se imprime como viene.
+  fixedSettings: ['bleedFix'],
   defaultQty: 1,
   qtyLabel: 'Copias de cada página',
   multiFile: true,

@@ -104,7 +104,7 @@ export function StickersMix({ notify }: { notify: (msg: string) => void }) {
 
   const patchItem = (id: string, p: Partial<Item>) => setItems((list) => list.map((it) => (it.src.id === id ? { ...it, ...p } : it)));
 
-  /** Quita el fondo liso (o lo vuelve a quitar con otra sensibilidad). Devuelve false si no pudo. */
+  /** Quita el fondo liso o cuadriculado (o lo vuelve a quitar con otra sensibilidad). Devuelve false si no pudo. */
   async function clearBackground(it: Item, tol: number, quiet = false): Promise<boolean> {
     const original = it.original ?? it.src;
     try {
@@ -124,7 +124,7 @@ export function StickersMix({ notify }: { notify: (msg: string) => void }) {
     const targets = items.filter((it) => !it.src.shaped && !it.original);
     let ok = 0;
     for (const it of targets) if (await clearBackground(it, DEFAULT_BG_TOL, true)) ok++;
-    notify(ok === targets.length ? `Fondo quitado a ${ok} sticker${ok === 1 ? '' : 's'}.` : `Fondo quitado a ${ok} de ${targets.length}: el resto no tiene un fondo liso.`);
+    notify(ok === targets.length ? `Fondo quitado a ${ok} sticker${ok === 1 ? '' : 's'}.` : `Fondo quitado a ${ok} de ${targets.length}: el resto no tiene un fondo liso ni cuadriculado.`);
   }
 
   // Acomodar cada vez que cambia algo (con una pequeña espera para no recalcular a cada tecla).

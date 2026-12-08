@@ -1,4 +1,4 @@
-// Quitar el fondo liso del archivo subido (ej.: un JPG con fondo blanco), con sensibilidad y deshacer.
+// Quitar el fondo (liso o cuadriculado) del archivo subido (ej.: un JPG con fondo blanco), con sensibilidad y deshacer.
 import { useEffect, useState } from 'react';
 import { hasTransparency } from '../lib/image/background';
 import { Stepper } from './Stepper';
@@ -58,7 +58,7 @@ export function BackgroundRemover({ file, appliedTol, busy, onApply, onUndo }: P
       ) : (
         <>
           <p className="hint" style={{ marginTop: 0 }}>
-            Para fondos blancos o de un solo color: se borra desde los bordes hasta el dibujo. Lo de adentro del dibujo no se toca.
+            Para fondos blancos, de un solo color o cuadriculados gris y blanco: se borra desde los bordes hasta el dibujo. Lo de adentro del dibujo no se toca.
           </p>
           <button className="btn btn-ghost" disabled={busy || transparent === null} onClick={() => onApply(DEFAULT_BG_TOL)}>
             {busy ? 'Quitando el fondo…' : 'Quitar fondo'}

@@ -146,3 +146,36 @@ export function innerCropMarks(cells: Cell[], length = INNER_MARK_LENGTH): Line[
   }
   return lines;
 }
+
+/** Largo de cada brazo de las cruces (mm desde el centro). */
+export const CROSS_ARM = 3;
+
+/**
+ * Marcas en cruz: una "+" centrada en cada esquina de corte (sin repetir las compartidas entre
+ * piezas pegadas). Se recortan al borde del pliego.
+ * Con `inner` en false, sólo van en las esquinas del contorno de la grilla.
+ */
+export function crossMarks(cells: Cell[], sheetW: number, sheetH: number, arm = CROSS_ARM, inner = true): Line[] {
+  if (!cells.length) return [];
+  const left = Math.min(...cells.map((c) => c.trim.x));
+  const right = Math.max(...cells.map((c) => c.trim.x + c.trim.w));
+  const top = Math.min(...cells.map((c) => c.trim.y));
+  const bottom = Math.max(...cells.map((c) => c.trim.y + c.trim.h));
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+  const onBorder = (px: number, py: number) => near(px, left) || near(px, right) || near(py, top) || near(py, bottom);
+  const seen = new Set<string>();
+  const out: Line[] = [];
+  const clampX = (v: number) => Math.min(sheetW, Math.max(0, v));
+  const clampY = (v: number) => Math.min(sheetH, Math.max(0, v));
+  for (const c of cells) {
+    const { x, y, w, h } = c.trim;
+    for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
+      const key = `${px.toFixed(3)},${py.toFixed(3)}`;
+      if (seen.has(key) || (!inner && !onBorder(px, py))) continue;
+      seen.add(key);
+      out.push({ x1: clampX(px - arm), y1: py, x2: clampX(px + arm), y2: py });
+      out.push({ x1: px, y1: clampY(py - arm), x2: px, y2: clampY(py + arm) });
+    }
+  }
+  return out;
+}

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { apply } from '../affine';
-import { buildPlan, defaultSettings, fitMatrix, mapRect, customLabel, resolveSize } from '../plan';
-import { cropMarks, innerCropMarks } from '../marks';
+import { buildPlan, defaultSettings, fitMatrix, mapRect, customLabel, resolveSize, withFixedSettings } from '../plan';
+import { cropMarks, crossMarks, innerCropMarks } from '../marks';
 import { impose } from '../impose';
 import { SHEETS } from '../sheets';
 import { preflight } from '../preflight';
 import type { PageInfo } from '../pageinfo';
 import { tarjetas } from '../../products/tarjetas';
 import { stickers } from '../../products/stickers';
-import { fotos } from '../../products/fotos';
+import { fotos, PRINT_MARGIN } from '../../products/fotos';
 import { polaroids } from '../../products/polaroids';
 
 const page = (index: number, w: number, h: number): PageInfo => ({
@@ -329,5 +329,95 @@ describe('medida personalizada', () => {
     expect(resolveSize(stickers, { sizeIndex: -1, customSize: custom })).toBe(custom);
     expect(resolveSize(stickers, { sizeIndex: 1 })).toBe(stickers.sizes[1]);
     expect(customLabel({ w: 60.5, h: 40, shape: 'round' })).toBe('60,5 × 40 redondeado');
+  });
+});
+
+describe('fotos: medida máxima para 4 por A4', () => {
+  it('entran 4 en un A4 y queda libre el borde de la impresora', () => {
+    const idx = fotos.sizes.findIndex((s) => s.label.includes('4 por A4'));
+    expect(idx).toBe(fotos.sizes.length - 1);
+    const size = fotos.sizes[idx];
+    const l = impose({ sheet: SHEETS.A4, w: size.w, h: size.h, bleed: 0, gap: fotos.gap, margin: fotos.margin, qty: 4 });
+    expect(l.perSheet).toBe(4);
+    for (const c of l.cells) {
+      expect(c.trim.x).toBeGreaterThanOrEqual(PRINT_MARGIN - 1e-6);
+      expect(c.trim.y).toBeGreaterThanOrEqual(PRINT_MARGIN - 1e-6);
+      expect(c.trim.x + c.trim.w).toBeLessThanOrEqual(210 - PRINT_MARGIN + 1e-6);
+      expect(c.trim.y + c.trim.h).toBeLessThanOrEqual(297 - PRINT_MARGIN + 1e-6);
+    }
+    // 1 mm más, con el borde de la impresora, ya no entra de a 4.
+    expect(impose({ sheet: SHEETS.A4, w: size.w + 1, h: size.h + 1, bleed: 0, gap: fotos.gap, margin: PRINT_MARGIN, qty: 4 }).perSheet).toBeLessThan(4);
+  });
+});
+
+describe('opciones fijas', () => {
+  it('fotos: sangrado, demasía, separación y margen quedan con los valores del producto aunque la plantilla traiga otros', () => {
+    const vieja = { ...defaultSettings(fotos), bleed: 3, bleedFix: 'mirror' as const, margin: 12, gap: 4 };
+    const s = withFixedSettings(fotos, vieja);
+    expect(s.bleed).toBe(0);
+    expect(s.bleedFix).toBe('none');
+    expect(s.margin).toBe(fotos.margin);
+    expect(s.gap).toBe(fotos.gap);
+  });
+});
+
+describe('marcas en cruz', () => {
+  it('tarjetas y fotos usan cruces: una por esquina, sin repetir las compartidas', () => {
+    for (const product of [tarjetas, fotos]) {
+      const plan = buildPlan(product, defaultSettings(product), []);
+      // Cada cruz son 2 trazos que se cortan en su punto medio, en una esquina de corte.
+      const lines = plan.sheets[0].cropLines;
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.length % 2).toBe(0);
+      for (let i = 0; i < lines.length; i += 2) {
+        const h = lines[i], v = lines[i + 1];
+        expect(h.y1).toBeCloseTo(h.y2);
+        expect(v.x1).toBeCloseTo(v.x2);
+      }
+    }
+  });
+
+  it('sin marcas entre piezas, sólo quedan las del contorno', () => {
+    const l = impose({ sheet: SHEETS.A4, w: 90, h: 50, bleed: 0, gap: 0, margin: 5, qty: 1 });
+    const todas = crossMarks(l.cells, l.sheetW, l.sheetH).length / 2;
+    const contorno = crossMarks(l.cells, l.sheetW, l.sheetH, undefined, false).length / 2;
+    // Grilla de C × F pegadas: (C+1)·(F+1) esquinas; las de adentro son (C−1)·(F−1).
+    const C = new Set(l.cells.map((c) => c.trim.x.toFixed(2))).size;
+    const F = new Set(l.cells.map((c) => c.trim.y.toFixed(2))).size;
+    expect(C * F).toBe(l.cells.length);
+    expect(todas).toBe((C + 1) * (F + 1));
+    expect(contorno).toBe((C + 1) * (F + 1) - (C - 1) * (F - 1));
+  });
+});
+
+describe('stickers: fondo de más para el corte', () => {
+  const page = { index: 0, w: 60, h: 40, boxPt: { left: 0, bottom: 0, right: 170, top: 113 } };
+  const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
+
+  for (const d of [40, 45, 47, 50]) {
+    it(`círculo de ${d} mm: con 1 o 2 mm entran los mismos que sin fondo de más`, () => {
+      const base = { ...defaultSettings(stickers), sizeIndex: -1, customSize: { label: '', w: d, h: d, shape: 'circle' as const } };
+      const sin = buildPlan(stickers, base, [page]);
+      for (const mm of [1, 2]) {
+        const con = buildPlan(stickers, { ...base, bleed: mm, bleedFix: 'mirror' }, [page]);
+        expect(con.layout.perSheet).toBe(sin.layout.perSheet);
+        const pl = con.sheets[0].placements;
+        expect(pl.length).toBe(sin.sheets[0].placements.length);
+        // El fondo de cada uno no entra en el corte de otro.
+        for (let i = 0; i < pl.length; i++)
+          for (let j = 0; j < pl.length; j++) if (i !== j) expect(overlap(pl[i].clip, con.layout.cells[j].trim)).toBe(false);
+        // Y sí sale por fuera del corte.
+        expect(pl[0].clip.w).toBeCloseTo(d + 2 * mm);
+        expect(pl[0].mirrors.length).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it('con poca separación, el fondo de más se achica y avisa', () => {
+    const s = { ...defaultSettings(stickers), gap: 2, bleed: 2, bleedFix: 'mirror' as const };
+    const p = buildPlan(stickers, s, [page]);
+    expect(p.sheets[0].placements[0].clip.w).toBeCloseTo(p.layout.cells[0].trim.w + 2);
+    expect(p.warnings.some((w) => w.includes('fondo de más'))).toBe(true);
   });
 });

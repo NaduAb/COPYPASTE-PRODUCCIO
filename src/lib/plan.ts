@@ -1,9 +1,10 @@
 // Arma el "plan" de cada pliego: qué página va en qué celda, con qué giro y escala,
 // y dónde van las marcas. Lo usan la vista previa (SVG) y la exportación (PDF),
 // así lo que se ve es exactamente lo que se imprime.
-import { Matrix, compose, rotateVisual, scale, translate } from './affine';
+import { Matrix, apply, compose, rotateVisual, scale, translate } from './affine';
 import { Cell, ImposeResult, impose } from './impose';
-import { Line, cropMarks, innerCropMarks, registrationMarks, DEFAULT_REGISTRATION } from './marks';
+import { Line, cropMarks, crossMarks, innerCropMarks, registrationMarks, DEFAULT_REGISTRATION } from './marks';
+import { PhotoAdjust, adjustMatrix } from './photoAdjust';
 import { PageInfo, resolveTrim } from './pageinfo';
 import { SHEETS, SheetId } from './sheets';
 import type { Rect } from './units';
@@ -65,6 +66,8 @@ export interface SheetPlan {
   placements: Placement[];
   cells: Cell[];
   cropLines: Line[];
+  /** Opacidad de las marcas de corte (0–1). */
+  markOpacity: number;
   regMarks: Rect[];
   cuts: CutShape[];
   /** Cuántas veces hay que imprimir este pliego. */
@@ -126,12 +129,17 @@ export function mapRect(r: Rect, dw: number, dh: number, rot: Rotation): Rect {
   }
 }
 
+/** Cuánto se mete cada reflejo debajo del diseño (mm de la página), para que no quede una línea blanca en la unión. */
+const MIRROR_OVERLAP = 0.05;
+
 /** Reflejos de la página sobre los 4 bordes y las 4 esquinas del corte. */
 function mirrorMatrices(src: Rect): Matrix[] {
-  const L: Matrix = [-1, 0, 0, 1, 2 * src.x, 0];
-  const R: Matrix = [-1, 0, 0, 1, 2 * (src.x + src.w), 0];
-  const T: Matrix = [1, 0, 0, -1, 0, 2 * src.y];
-  const B: Matrix = [1, 0, 0, -1, 0, 2 * (src.y + src.h)];
+  // Se refleja apenas por dentro del borde: el reflejo queda un pelito debajo del diseño.
+  const e = Math.min(MIRROR_OVERLAP, src.w / 100, src.h / 100);
+  const L: Matrix = [-1, 0, 0, 1, 2 * (src.x + e), 0];
+  const R: Matrix = [-1, 0, 0, 1, 2 * (src.x + src.w - e), 0];
+  const T: Matrix = [1, 0, 0, -1, 0, 2 * (src.y + e)];
+  const B: Matrix = [1, 0, 0, -1, 0, 2 * (src.y + src.h - e)];
   return [L, R, T, B, compose(L, T), compose(R, T), compose(L, B), compose(R, B)];
 }
 
@@ -154,6 +162,12 @@ export function placeItem(
   if (item.window) {
     const w = mapRect(item.window, size.w, size.h, cellRot);
     const target = { x: cell.trim.x + w.x, y: cell.trim.y + w.y, w: w.w, h: w.h };
+    if (item.adjust) {
+      // Encuadre manual: el desplazamiento está en la foto derecha; se lleva al giro de la celda.
+      const [ox, oy] = apply(rotateVisual(cellRot), item.adjust.dx * item.window.w, item.adjust.dy * item.window.h);
+      const matrix = adjustMatrix(t.trim, target, rot, item.adjust, { x: ox, y: oy });
+      return { page: page.index, matrix, clip: target, mirrors: [], frame: cell.trim };
+    }
     return { page: page.index, matrix: fitMatrix(t.trim, target, rot, item.fit), clip: target, mirrors: [], frame: cell.trim };
   }
 
@@ -177,7 +191,7 @@ export function placeOverlay(rect: Rect, page: PageInfo, cell: Cell, cellRot: Ro
 }
 
 const sameItem = (a: PreparedItem, b: PreparedItem) =>
-  a.page === b.page && a.rotate === b.rotate && a.fit === b.fit && a.window === b.window;
+  a.page === b.page && a.rotate === b.rotate && a.fit === b.fit && a.window === b.window && a.adjust === b.adjust;
 
 function mirrorCell(c: Cell, sheetW: number): Cell {
   return {
@@ -200,13 +214,36 @@ export function customLabel(c: Pick<SizeOption, 'w' | 'h' | 'shape'>): string {
   return `${n(c.w)} × ${n(c.h)}${c.shape === 'round' ? ' redondeado' : ''}`;
 }
 
+/**
+ * Opciones que el producto no deja cambiar: se pisan con sus valores,
+ * aunque una plantilla vieja traiga otros.
+ */
+const fmtMm = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
+
+export function withFixedSettings(product: ProductConfig, s: JobSettings): JobSettings {
+  const fixed = product.fixedSettings;
+  if (!fixed?.length) return s;
+  const r = { ...s };
+  if (fixed.includes('bleed')) r.bleed = product.bleed;
+  if (fixed.includes('bleedFix')) {
+    r.bleedFix = 'none';
+    r.bleedFixBySide = {};
+  }
+  if (fixed.includes('gap')) r.gap = product.gap;
+  if (fixed.includes('margin')) r.margin = product.margin;
+  return r;
+}
+
 export function buildPlan(
   product: ProductConfig,
   settings: JobSettings,
   pages: PageInfo[],
   slotPages?: (number | null)[],
   slotRanges?: ({ start: number; end: number } | null)[],
+  /** Encuadre manual de cada foto, por página. */
+  adjust?: Record<number, PhotoAdjust>,
 ): Plan {
+  settings = withFixedSettings(product, settings);
   const size = resolveSize(product, settings);
   const base = SHEETS[settings.sheet];
   // Pliego horizontal: se intercambian ancho y alto (el rollo no tiene orientación).
@@ -215,21 +252,36 @@ export function buildPlan(
 
   // Sin archivo, se muestra la grilla con la cantidad elegida.
   const job: PreparedJob | null = pages.length
-    ? product.prepare({ pages, size, qty: settings.qty, options: settings.options, slotPages, slotRanges })
+    ? product.prepare({ pages, size, qty: settings.qty, options: settings.options, slotPages, slotRanges, adjust })
     : null;
   if (job?.warnings) warnings.push(...job.warnings);
   const usedPages = job ? [...new Set(job.sides.flatMap((s) => s.items.map((it) => it.page)))].sort((a, b) => a - b) : [];
   const units = job ? Math.max(...job.sides.map((s) => s.items.length)) : settings.qty;
 
-  const layout = impose({
+  // «Fondo de más para el corte» (stickers): no ocupa lugar, sale de la separación entre piezas,
+  // así entran los mismos que sin él. Se limita a media separación para no pisar al vecino.
+  const outside = product.cutSafety ? settings.bleed : 0;
+  const baseLayout = impose({
     sheet: sheetSpec,
     w: size.w,
     h: size.h,
-    bleed: settings.bleed,
+    bleed: outside ? 0 : settings.bleed,
     gap: settings.gap,
     margin: settings.margin,
     qty: units,
   });
+  const extra = outside ? Math.max(0, Math.min(outside, settings.gap / 2)) : 0;
+  if (outside && extra < outside) {
+    warnings.push(
+      extra > 0
+        ? `Con ${fmtMm(settings.gap)} mm de separación, el fondo de más queda en ${fmtMm(extra)} mm para no pisar al sticker de al lado.`
+        : 'Sin separación entre stickers no hay lugar para el fondo de más: subí la separación.',
+    );
+  }
+  const layout = extra
+    ? { ...baseLayout, cells: baseLayout.cells.map((c) => ({ ...c, x: c.trim.x - extra, y: c.trim.y - extra, w: c.trim.w + 2 * extra, h: c.trim.h + 2 * extra })) }
+    : baseLayout;
+  const bleed = outside ? extra : settings.bleed;
 
   if (!layout.fits) {
     return { ok: false, error: 'No entra en este pliego.', layout, sheets: [], units, sides: [], warnings, usedPages };
@@ -259,7 +311,7 @@ export function buildPlan(
         if (!allSame && !item) break;
         usedCells.push(cells[i]);
         if (item && pages[item.page]) {
-          placements.push(placeItem(item, pages[item.page], cells[i], cellRot, size, settings.bleed, bleedFixFor(settings, side.name)));
+          placements.push(placeItem(item, pages[item.page], cells[i], cellRot, size, bleed, bleedFixFor(settings, side.name)));
           for (const ov of item.overlays ?? []) {
             if (pages[ov.page]) placements.push(placeOverlay(ov.rect, pages[ov.page], cells[i], cellRot, size));
           }
@@ -278,8 +330,11 @@ export function buildPlan(
         cells: usedCells,
         cropLines:
           drawMarks && product.marks === 'crop'
-            ? [...cropMarks({ ...layout, cells: usedCells }), ...(settings.innerMarks !== false ? innerCropMarks(usedCells) : [])]
+            ? product.markStyle !== 'lines'
+              ? crossMarks(usedCells, layout.sheetW, layout.sheetH, undefined, settings.innerMarks !== false)
+              : [...cropMarks({ ...layout, cells: usedCells }), ...(settings.innerMarks !== false ? innerCropMarks(usedCells) : [])]
             : [],
+        markOpacity: product.markOpacity ?? 1,
         regMarks: drawMarks && product.marks === 'registration' ? registrationMarks(layout.sheetW, layout.sheetH, reg) : [],
         cuts:
           product.marks === 'registration'

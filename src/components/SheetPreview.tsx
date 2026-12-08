@@ -64,7 +64,7 @@ export function SheetPreview({ sheet, pages, thumbs, bleed }: Props) {
 
       {/* Marcas */}
       {sheet.cropLines.map((l, i) => (
-        <line key={`m${i}`} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="#111" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        <line key={`m${i}`} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="#111" strokeOpacity={sheet.markOpacity ?? 1} strokeWidth={1} vectorEffect="non-scaling-stroke" />
       ))}
       {sheet.regMarks.map((r, i) => (
         <rect key={`r${i}`} x={r.x} y={r.y} width={r.w} height={r.h} fill="#111" />

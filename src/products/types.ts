@@ -1,3 +1,4 @@
+import type { PhotoAdjust } from '../lib/photoAdjust';
 // Interfaz común a todos los productos. Cada producto vive en su propio archivo.
 import type { SheetId } from '../lib/sheets';
 import type { RegistrationConfig } from '../lib/marks';
@@ -44,6 +45,8 @@ export interface PreparedItem {
    * rect es relativo a la medida final (mm, Y hacia abajo). Se encajan sin deformar.
    */
   overlays?: { page: number; rect: Rect }[];
+  /** Encuadre manual de la foto dentro de su ventana. */
+  adjust?: PhotoAdjust;
 }
 
 export interface PreparedSide {
@@ -74,6 +77,8 @@ export interface PrepareContext {
   slotPages?: (number | null)[];
   /** Páginas de cada lugar: desde start hasta end (sin incluir), o null si está vacío. */
   slotRanges?: ({ start: number; end: number } | null)[];
+  /** Encuadre manual de cada foto, por página. */
+  adjust?: Record<number, PhotoAdjust>;
 }
 
 /** Lugar para subir un archivo con un rol fijo (ej.: Frente / Dorso). */
@@ -117,6 +122,19 @@ export interface ProductConfig {
   customSize?: boolean;
   /** Ofrece quitar el fondo liso de la imagen subida. */
   bgRemoval?: boolean;
+  /** Forma de las marcas de corte: cruces en cada esquina (por defecto) o trazos por fuera de la grilla. */
+  markStyle?: 'lines' | 'cross';
+  /** Opacidad de las marcas de corte (0–1). Por defecto 1. */
+  markOpacity?: number;
+  /** Cada foto se puede encuadrar a mano (zoom, mover, girar). */
+  photoFraming?: boolean;
+  /**
+   * Fondo de más alrededor del corte (mm), como botones (ej.: [0, 1, 2]): se arma espejando el borde
+   * de la imagen, por si el corte no es exacto. Reemplaza a Sangrado y Demasía en el panel.
+   */
+  cutSafety?: number[];
+  /** Opciones que no se muestran: se usan siempre los valores del producto (demasía: no agregar). */
+  fixedSettings?: ('bleed' | 'bleedFix' | 'gap' | 'margin')[];
   /** Lugares separados para subir archivos (ej.: Frente y Dorso). Si no está, hay una sola zona. */
   fileSlots?: FileSlot[];
   /** Páginas esperadas, para el control previo. */

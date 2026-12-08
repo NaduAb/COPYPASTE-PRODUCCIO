@@ -55,6 +55,7 @@ function drawSheet(out: PDFDocument, sheet: SheetPlan, embeds: Map<number, PDFEm
       end: { x: l.x2 * K, y: (H - l.y2) * K },
       thickness: CROP_STROKE_PT,
       color: REGISTRATION,
+      opacity: sheet.markOpacity ?? 1,
     });
   }
   for (const r of sheet.regMarks) {

@@ -4,7 +4,8 @@ import type { BleedFix } from '../lib/plan';
 interface Props {
   result: PreflightResult | null;
   bleedFix: BleedFix;
-  onBleedFix: (f: BleedFix) => void;
+  /** Si no está, no se ofrece agregar demasía. */
+  onBleedFix?: (f: BleedFix) => void;
 }
 
 const SYMBOL = { ok: '✓', warn: '!', pending: '…' } as const;
@@ -33,7 +34,7 @@ export function PreflightCard({ result, bleedFix, onBleedFix }: Props) {
                   <span className="sr-only"> — {c.status === 'ok' ? 'bien' : c.status === 'warn' ? 'revisar' : 'analizando'}</span>
                 </div>
                 <div className="check-detail">{c.detail}</div>
-                {c.action === 'bleed' && (
+                {c.action === 'bleed' && onBleedFix && (
                   <div className="check-actions" role="group" aria-label="Qué hacer con el sangrado">
                     {(
                       [

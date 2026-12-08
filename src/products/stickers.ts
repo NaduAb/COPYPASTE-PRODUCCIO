@@ -17,6 +17,8 @@ export const stickers: ProductConfig = {
   customSize: true,
   // Un JPG con fondo blanco se puede dejar sin fondo antes de armar la plancha.
   bgRemoval: true,
+  // Fondo de más alrededor de cada sticker, por si el corte se corre.
+  cutSafety: [0, 1, 2],
   sheets: ['A4', 'A3'],
   defaultSheet: 'A4',
   bleed: 0,

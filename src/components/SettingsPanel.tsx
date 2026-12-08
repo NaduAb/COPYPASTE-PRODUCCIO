@@ -24,6 +24,7 @@ const DEFAULT_BLEED_WHEN_ADDED = 2;
 
 export function SettingsPanel({ product, settings, onChange, onReset, sides }: Props) {
   const multi = sides.length > 1;
+  const hidden = (k: 'bleed' | 'bleedFix' | 'gap' | 'margin') => !!product.fixedSettings?.includes(k);
   // Si se pide demasía con el sangrado en 0, se sube a 2 mm para que haya lugar.
   const withBleed = (patch: Partial<JobSettings>, fix: BleedFix): Partial<JobSettings> =>
     fix !== 'none' && settings.bleed === 0 ? { ...patch, bleed: DEFAULT_BLEED_WHEN_ADDED } : patch;
@@ -109,10 +110,31 @@ export function SettingsPanel({ product, settings, onChange, onReset, sides }: P
       ))}
 
       <div style={{ marginTop: 14 }}>
+        {product.cutSafety && (
+          <div className="subsection">
+            <span className="label">Fondo de más para el corte</span>
+            <span className="hint">Extiende el fondo del diseño por fuera de la línea de corte, por si el corte no es exacto.</span>
+            <div className="pills" role="group" aria-label="Fondo de más para el corte">
+              {product.cutSafety.map((mm) => (
+                <button
+                  key={mm}
+                  className="pill btn-sm"
+                  aria-pressed={settings.bleed === mm && (mm === 0 || settings.bleedFix === 'mirror')}
+                  onClick={() => onChange({ bleed: mm, bleedFix: mm ? 'mirror' : 'none', bleedFixBySide: {} })}
+                >
+                  {mm ? `${mm} mm` : 'No'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!hidden('bleed') && !product.cutSafety && (
         <div className="settings-row">
           <span className="label">Sangrado</span>
           <Stepper label="sangrado" unit="mm" step={0.5} max={10} value={settings.bleed} onChange={(bleed) => onChange({ bleed })} />
         </div>
+        )}
+        {!hidden('bleedFix') && !product.cutSafety && (
         <div className="subsection">
           <span className="label">Demasía {multi ? 'por cara' : ''}</span>
           <span className="hint">Se agrega solo a los archivos que no la traen.</span>
@@ -133,14 +155,19 @@ export function SettingsPanel({ product, settings, onChange, onReset, sides }: P
             );
           })}
         </div>
+        )}
+        {!hidden('gap') && (
         <div className="settings-row">
           <span className="label">Separación</span>
           <Stepper label="separación" unit="mm" step={0.5} max={50} value={settings.gap} onChange={(gap) => onChange({ gap })} />
         </div>
+        )}
+        {!hidden('margin') && (
         <div className="settings-row">
           <span className="label">Margen</span>
           <Stepper label="margen" unit="mm" step={0.5} max={60} value={settings.margin} onChange={(margin) => onChange({ margin })} />
         </div>
+        )}
         <div className="settings-row">
           <span className="label">{product.qtyLabel}</span>
           <Stepper label={product.qtyLabel.toLowerCase()} min={1} max={10000} value={settings.qty} onChange={(qty) => onChange({ qty: Math.max(1, Math.round(qty)) })} />

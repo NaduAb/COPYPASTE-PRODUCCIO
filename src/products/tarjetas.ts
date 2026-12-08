@@ -20,6 +20,8 @@ export const tarjetas: ProductConfig = {
   gap: 0,
   margin: 0,
   marks: 'crop',
+  // Cruces al 50 % para que no se noten si el corte se corre.
+  markOpacity: 0.5,
   defaultQty: 100,
   qtyLabel: 'Cantidad de tarjetas',
   multiFile: true,

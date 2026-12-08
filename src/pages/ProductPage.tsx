@@ -8,7 +8,9 @@ import { BackgroundRemover } from '../components/BackgroundRemover';
 import { removeBackgroundFile } from '../lib/image/background';
 import { isPdf } from '../lib/pdf/read';
 import { Design, designFileFor, getDesign } from '../lib/designs/store';
-import { formatWindow } from '../products/polaroids';
+import { formatWindow, polaroidWindow } from '../products/polaroids';
+import { FramingPhoto, PhotoFraming } from '../components/PhotoFraming';
+import type { PhotoAdjust } from '../lib/photoAdjust';
 import { PreflightCard } from '../components/PreflightCard';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { SheetPreview } from '../components/SheetPreview';
@@ -16,7 +18,7 @@ import { StatsBar } from '../components/StatsBar';
 import { useFileAnalysis } from '../hooks/useFileAnalysis';
 import { contourSvg } from '../lib/contour';
 import { download, exportName, exportPdf } from '../lib/pdf/export';
-import { JobSettings, buildPlan, defaultSettings, resolveSize } from '../lib/plan';
+import { JobSettings, buildPlan, defaultSettings, resolveSize, withFixedSettings } from '../lib/plan';
 import { preflight } from '../lib/preflight';
 import { SHEETS } from '../lib/sheets';
 import { addToQueue, saveTemplate } from '../lib/templates';
@@ -33,7 +35,9 @@ interface Props {
 }
 
 export function ProductPage({ product, initialSettings, notify, onManageDesigns }: Props) {
-  const [settings, setSettings] = useState<JobSettings>(() => initialSettings ?? defaultSettings(product));
+  const [rawSettings, setSettings] = useState<JobSettings>(() => initialSettings ?? defaultSettings(product));
+  // Lo que el producto no deja cambiar (ej.: margen en Fotos) se usa siempre con su valor.
+  const settings = useMemo(() => withFixedSettings(product, rawSettings), [product, rawSettings]);
   const [sheetIdx, setSheetIdx] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState(false);
@@ -98,9 +102,45 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
   }, [slotDefs, slotFileIdx, f.file]);
   const slotPages = useMemo(() => slotRanges?.map((r) => (r ? r.start : null)), [slotRanges]);
   const size = resolveSize(product, settings);
+
+  // Encuadre a mano de cada foto (polaroids). Se guarda por archivo y página, así no se pierde
+  // si se suman o se quitan otras fotos.
+  const [adjusts, setAdjusts] = useState<Record<string, PhotoAdjust>>({});
+  const framingPhotos = useMemo(() => {
+    const out: (FramingPhoto & { page: number })[] = [];
+    if (!product.photoFraming || !f.file || !slotFileIdx[0]) return out;
+    const { first, count } = slotFileIdx[0];
+    const starts = f.file.fileStarts;
+    for (let j = 0; j < count; j++) {
+      const file = slotFiles[0]?.[j];
+      if (!file) continue;
+      const start = starts[first + j];
+      const end = starts[first + j + 1] ?? f.file.pages.length;
+      for (let p = start; p < end; p++) {
+        const pg = f.file.pages[p];
+        if (!pg) continue;
+        out.push({
+          page: p,
+          key: `${file.name}|${file.size}|${p - start}`,
+          label: end - start > 1 ? `${file.name} (pág. ${p - start + 1})` : file.name,
+          thumb: f.thumbs[p],
+          pageW: pg.w,
+          pageH: pg.h,
+          src: pg.trimBox ?? { x: 0, y: 0, w: pg.w, h: pg.h },
+        });
+      }
+    }
+    return out;
+  }, [product.photoFraming, f.file, f.thumbs, slotFileIdx, slotFiles]);
+  const adjustByPage = useMemo(() => {
+    const r: Record<number, PhotoAdjust> = {};
+    for (const p of framingPhotos) if (adjusts[p.key]) r[p.page] = adjusts[p.key];
+    return r;
+  }, [framingPhotos, adjusts]);
+
   const plan = useMemo(
-    () => buildPlan(product, settings, pages, slotPages, slotRanges),
-    [product, settings, pages, slotPages, slotRanges],
+    () => buildPlan(product, settings, pages, slotPages, slotRanges, adjustByPage),
+    [product, settings, pages, slotPages, slotRanges, adjustByPage],
   );
 
   // Qué página cumple cada rol (Frente, Dorso…), para el control previo y las miniaturas.
@@ -116,7 +156,8 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
         ? preflight({
             product,
             size,
-            bleed: settings.bleed,
+            // Con «fondo de más» la demasía la arma la app: no se pide que el archivo la traiga.
+            bleed: product.cutSafety ? 0 : settings.bleed,
             pages,
             rotatedPages: f.file.rotatedPages,
             images: f.images,
@@ -367,7 +408,23 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
               onManage={() => onManageDesigns?.()}
             />
           )}
-          <PreflightCard result={pf} bleedFix={settings.bleedFix} onBleedFix={(bleedFix) => patch({ bleedFix, bleedFixBySide: {} })} />
+          {product.photoFraming && (
+            <PhotoFraming
+              photos={framingPhotos}
+              window={polaroidWindow(size, settings.options, !!designId && (slotFiles[designSlot]?.length ?? 0) > 0)}
+              adjusts={adjusts}
+              onChange={(key, adj) => {
+                setExported(false);
+                setAdjusts((a) => {
+                  const next = { ...a };
+                  if (adj) next[key] = adj;
+                  else delete next[key];
+                  return next;
+                });
+              }}
+            />
+          )}
+          <PreflightCard result={pf} bleedFix={settings.bleedFix} onBleedFix={product.fixedSettings?.includes('bleedFix') ? undefined : (bleedFix) => patch({ bleedFix, bleedFixBySide: {} })} />
           <SettingsPanel product={product} settings={settings} sides={plan.sides} onChange={patch} onReset={() => setSettings(defaultSettings(product))} />
         </div>
 
