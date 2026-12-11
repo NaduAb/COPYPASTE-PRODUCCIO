@@ -493,3 +493,18 @@ describe('tarjetas: opciones fijas', () => {
     expect(plan.layout.perSheet).toBe(12); // A4 horizontal: 3 × 4 pegadas
   });
 });
+
+describe('tarjetas: medida personalizada', () => {
+  it('se puede escribir ancho y alto (sólo rectángulo) y arma el pliego con esa medida', () => {
+    expect(tarjetas.customSize).toBe(true);
+    expect(tarjetas.customShapes).toEqual(['rect']);
+    const s = { ...defaultSettings(tarjetas), sizeIndex: -1, customSize: { label: '', w: 80, h: 60, shape: 'rect' as const } };
+    const size = resolveSize(tarjetas, s);
+    expect([size.w, size.h]).toEqual([80, 60]);
+    const plan = buildPlan(tarjetas, s, [page(0, 80, 60)]);
+    expect(plan.ok).toBe(true);
+    // A4 horizontal (297 × 210): 3 × 3 de 80 × 60.
+    expect(plan.layout.perSheet).toBe(9);
+    expect(plan.sheets[0].cells[0].trim.w).toBeCloseTo(80);
+  });
+});

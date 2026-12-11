@@ -14,6 +14,9 @@ export const tarjetas: ProductConfig = {
     { label: '90 × 50', w: 90, h: 50 },
     { label: '85 × 55', w: 85, h: 55 },
   ],
+  // Además de la lista, se puede escribir el ancho y el alto (rectángulo).
+  customSize: true,
+  customShapes: ['rect'],
   sheets: ['A3', 'A4'],
   // Al entrar: A4 horizontal con 90 × 50 (la primera medida).
   defaultSheet: 'A4',

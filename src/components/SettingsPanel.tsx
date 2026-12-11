@@ -54,14 +54,19 @@ export function SettingsPanel({ product, settings, onChange, onReset, sides }: P
             className="pill"
             aria-pressed={settings.sizeIndex === -1}
             // Arranca con la medida que estaba elegida, para ajustarla desde ahí.
-            onClick={() => onChange({ sizeIndex: -1, customSize: settings.customSize ?? withLabel({ ...resolveSize(product, settings) }) })}
+            onClick={() => {
+              const start = settings.customSize ?? { ...resolveSize(product, settings) };
+              // Si el producto no ofrece esa forma (ej.: tarjetas, sólo rectángulo), se usa la primera que sí.
+              const ok = !product.customShapes || product.customShapes.includes(start.shape ?? 'rect');
+              onChange({ sizeIndex: -1, customSize: withLabel(ok ? start : { ...start, shape: product.customShapes![0], radius: undefined }) });
+            }}
           >
             Personalizada
           </button>
         )}
       </div>
       {settings.sizeIndex === -1 && settings.customSize && (
-        <CustomSize value={settings.customSize} onChange={(customSize) => onChange({ customSize })} />
+        <CustomSize value={settings.customSize} shapes={product.customShapes} onChange={(customSize) => onChange({ customSize })} />
       )}
 
       {product.sheets.length > 1 && (
@@ -236,13 +241,15 @@ const SHAPES: [Shape, string][] = [
 ];
 
 /** Medida escrita a mano: forma y medidas (el círculo, por su diámetro). */
-function CustomSize({ value, onChange }: { value: SizeOption; onChange: (v: SizeOption) => void }) {
+function CustomSize({ value, shapes, onChange }: { value: SizeOption; shapes?: Shape[]; onChange: (v: SizeOption) => void }) {
+  const offered = SHAPES.filter(([id]) => !shapes || shapes.includes(id));
   const shape = value.shape ?? 'rect';
   const set = (p: Partial<SizeOption>) => onChange(withLabel({ ...value, ...p }));
   return (
     <div className="subsection">
+      {offered.length > 1 && (
       <div className="pills" role="group" aria-label="Forma">
-        {SHAPES.map(([id, label]) => (
+        {offered.map(([id, label]) => (
           <button
             key={id}
             className="pill"
@@ -259,6 +266,7 @@ function CustomSize({ value, onChange }: { value: SizeOption; onChange: (v: Size
           </button>
         ))}
       </div>
+      )}
       {shape === 'circle' ? (
         <div className="settings-row">
           <span className="label">Diámetro</span>

@@ -120,6 +120,8 @@ export interface ProductConfig {
   designs?: boolean;
   /** Permite escribir una medida a mano (ej.: un círculo del diámetro que se quiera). */
   customSize?: boolean;
+  /** Formas que se ofrecen en la medida personalizada. Si no está, todas. */
+  customShapes?: Shape[];
   /** Ofrece quitar el fondo liso de la imagen subida. */
   bgRemoval?: boolean;
   /** Forma de las marcas de corte: cruces en cada esquina (por defecto) o trazos por fuera de la grilla. */
