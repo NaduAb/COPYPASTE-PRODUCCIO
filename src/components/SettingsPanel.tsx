@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BleedFix, JobSettings, bleedFixFor, customLabel, resolveSize } from '../lib/plan';
 import type { Shape, SizeOption } from '../products/types';
 import { SHEETS } from '../lib/sheets';
@@ -245,6 +246,20 @@ function CustomSize({ value, shapes, onChange }: { value: SizeOption; shapes?: S
   const offered = SHAPES.filter(([id]) => !shapes || shapes.includes(id));
   const shape = value.shape ?? 'rect';
   const set = (p: Partial<SizeOption>) => onChange(withLabel({ ...value, ...p }));
+  // Proporción bloqueada (ancho / alto) tomada al activar el candado; null = libre.
+  const [ratio, setRatio] = useState<number | null>(null);
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const lim = (n: number) => Math.min(400, Math.max(5, n));
+  const setW = (w: number) => {
+    if (!ratio) return set({ w });
+    const h = lim(r1(w / ratio));
+    set({ w: h === r1(w / ratio) ? w : lim(r1(h * ratio)), h });
+  };
+  const setH = (h: number) => {
+    if (!ratio) return set({ h });
+    const w = lim(r1(h * ratio));
+    set({ w, h: w === r1(h * ratio) ? h : lim(r1(w / ratio)) });
+  };
   return (
     <div className="subsection">
       {offered.length > 1 && (
@@ -276,11 +291,22 @@ function CustomSize({ value, shapes, onChange }: { value: SizeOption; shapes?: S
         <>
           <div className="settings-row">
             <span className="label">Ancho</span>
-            <Stepper label="ancho" unit="mm" step={1} min={5} max={400} value={value.w} onChange={(w) => set({ w })} />
+            <Stepper label="ancho" unit="mm" step={1} min={5} max={400} value={value.w} onChange={setW} />
           </div>
           <div className="settings-row">
             <span className="label">Alto</span>
-            <Stepper label="alto" unit="mm" step={1} min={5} max={400} value={value.h} onChange={(h) => set({ h })} />
+            <Stepper label="alto" unit="mm" step={1} min={5} max={400} value={value.h} onChange={setH} />
+          </div>
+          <div className="settings-row">
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={ratio !== null}
+              title={ratio ? 'Liberar: ancho y alto se cambian por separado' : 'Al cambiar el ancho, el alto acompaña (y al revés)'}
+              onClick={() => setRatio(ratio ? null : value.w / value.h)}
+            >
+              {ratio ? '🔒 Proporción bloqueada' : '🔓 Bloquear proporción'}
+            </button>
           </div>
           {shape === 'round' && (
             <div className="settings-row">
