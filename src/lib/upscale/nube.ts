@@ -49,10 +49,17 @@ export async function mejorarEnNube(
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ carpeta, archivo, w, h, scale, intensidad }),
   });
-  const body = (await res.json().catch(() => ({}))) as Partial<RespuestaMejorar> & { error?: string };
+  const texto = await res.text();
+  let body: Partial<RespuestaMejorar> & { error?: string } = {};
+  try {
+    body = JSON.parse(texto);
+  } catch {
+    // No vino JSON: la función se cayó antes de responder (ej.: FUNCTION_INVOCATION_FAILED de Vercel).
+  }
   if (!res.ok || !body.resultado) {
     void store.remove([`${carpeta}/${archivo}`]);
-    throw new Error(body.error ?? `La nube respondió con error ${res.status}.`);
+    const detalle = texto.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+    throw new Error(body.error ?? `La nube respondió con error ${res.status}${detalle ? `: ${detalle}` : '.'}`);
   }
 
   onEtapa('bajando');

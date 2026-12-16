@@ -1,7 +1,7 @@
 // Función de Vercel: mejora una imagen con Topaz Wonder 3.5 por el AI Gateway.
 // En Vercel se autentica sola con el Gateway (OIDC); en otro lado usa AI_GATEWAY_API_KEY.
 import { generateImage } from 'ai';
-import { manejarMejorar, MODELO_TOPAZ, type Generar } from '../src/server/mejorar';
+import { manejarMejorar, MODELO_TOPAZ, type Generar } from '../src/server/mejorar.js';
 
 const generar: Generar = async ({ imagen, ancho, alto, intensidad }) => {
   const r = await generateImage({
