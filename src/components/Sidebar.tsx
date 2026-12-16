@@ -7,6 +7,8 @@ export type Route =
   | { kind: 'cola' }
   | { kind: 'plantillas' }
   | { kind: 'papeles' }
+  | { kind: 'costos' }
+  | { kind: 'mejorar' }
   | { kind: 'disenos' };
 
 interface Props {
@@ -46,6 +48,10 @@ export function Sidebar({ route, onNavigate, email }: Props) {
       <div className="spacer" />
       <div className="nav-label">Taller</div>
       {item({ kind: 'cola' }, 'Cola de impresión')}
+      {item({ kind: 'mejorar' }, 'Mejorar imagen')}
+      {item({ kind: 'costos' }, 'Costos')}
+      <div className="spacer" />
+      <div className="nav-label">Configuración</div>
       {item({ kind: 'disenos' }, 'Diseños')}
       {item({ kind: 'plantillas' }, 'Plantillas guardadas')}
       {item({ kind: 'papeles' }, 'Papeles y costos')}

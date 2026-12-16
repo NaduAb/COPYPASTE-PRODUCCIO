@@ -1,6 +1,7 @@
 // Stickers surtidos: muchos stickers distintos acomodados por su forma en la hoja, para cortar con AnyCut.
 // AnyCut detecta los bordes desde la imagen y agrega sus propias marcas: acá solo se acomoda y se
 // exporta la hoja en PNG transparente (con la medida real) y en PDF.
+import { CostCard } from '../components/CostCard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PDFDocument } from 'pdf-lib';
 import { Stepper } from '../components/Stepper';
@@ -531,6 +532,10 @@ export function StickersMix({ notify }: { notify: (msg: string) => void }) {
               </button>
             </div>
           </div>
+          <CostCard
+            listo={!!result && placedCount > 0}
+            trabajo={{ productId: 'stickers-mix', formato: s.sheet, hojas: result?.sheets ?? 0, caras: 1, metros: 0, unidades: placedCount }}
+          />
         </div>
       </div>
     </>

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Route, Sidebar } from './components/Sidebar';
 import { Cola } from './pages/Cola';
 import { PapelesCostos } from './pages/PapelesCostos';
+import { Costos } from './pages/Costos';
+import { Mejorar } from './pages/Mejorar';
 import { Plantillas } from './pages/Plantillas';
 import { Disenos } from './pages/Disenos';
 import { ProductPage } from './pages/ProductPage';
@@ -72,7 +74,9 @@ function Workspace({ email }: { email?: string }) {
               }}
             />
           )}
-          {route.kind === 'papeles' && <PapelesCostos />}
+          {route.kind === 'papeles' && <PapelesCostos notify={notify} />}
+          {route.kind === 'mejorar' && <Mejorar notify={notify} />}
+          {route.kind === 'costos' && <Costos onEditar={() => navigate({ kind: 'papeles' })} />}
         </main>
       </div>
       {toast && (

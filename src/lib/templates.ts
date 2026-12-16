@@ -1,5 +1,5 @@
 // Plantillas guardadas (producto + ajustes) y cola de impresión, en localStorage.
-// Las plantillas además se sincronizan con la nube (ver cloud/sync.ts).
+// Las dos además se sincronizan con la nube (ver cloud/sync.ts).
 import type { JobSettings } from './plan';
 import { StoredFile, deleteFiles, putFiles } from './fileStore';
 import { enqueue } from './cloud/outbox';
@@ -21,8 +21,13 @@ export interface QueueEntry {
   pdfName: string;
   createdAt: string;
   done: boolean;
-  /** Archivos guardados en IndexedDB (nombre y tamaño, para mostrar). */
-  files?: { name: string; size: number }[];
+  /**
+   * Archivos (nombre y tamaño, para mostrar). Están en IndexedDB de la compu que armó el trabajo;
+   * `cloud`: ya se subió a la nube (las otras compus lo bajan al usarlo). `big`: no se sube, pesa demasiado.
+   */
+  files?: { name: string; size: number; cloud?: boolean; big?: boolean }[];
+  /** Cuándo se marcó como impreso (los impresos se borran solos de la nube a los 7 días). */
+  doneAt?: string;
   /** Notas para imprimir: copias, pliego, etc. */
   printNote?: string;
 }
@@ -76,7 +81,11 @@ export function importTemplatesJson(text: string): number {
 }
 
 // Cola: el resumen va en localStorage y los archivos (PDF del pliego, contorno) en IndexedDB.
+// Cada cambio se anota para subirlo a la nube.
 export const listQueue = () => read<QueueEntry>(QUEUE_KEY);
+
+/** Reemplaza la copia local (lo usa la sincronización con lo que vino de la nube). */
+export const setQueueLocal = (list: QueueEntry[]) => write(QUEUE_KEY, list);
 
 export async function addToQueue(e: Omit<QueueEntry, 'id' | 'createdAt' | 'done' | 'files'>, files: StoredFile[]) {
   const id = uid();
@@ -90,11 +99,25 @@ export async function addToQueue(e: Omit<QueueEntry, 'id' | 'createdAt' | 'done'
     files: files.map((f) => ({ name: f.name, size: f.data.size })),
   };
   write(QUEUE_KEY, [...listQueue(), entry]);
+  enqueue({ t: 'queue', id });
 }
 
-export const updateQueue = (entries: QueueEntry[]) => write(QUEUE_KEY, entries);
+/** Marca un trabajo como impreso (o pendiente otra vez). */
+export function setQueueDone(id: string, done: boolean) {
+  write(
+    QUEUE_KEY,
+    listQueue().map((q) => (q.id === id ? { ...q, done, doneAt: done ? new Date().toISOString() : undefined } : q)),
+  );
+  enqueue({ t: 'queue', id, meta: true });
+}
 
 export async function removeFromQueue(id: string) {
   await deleteFiles(id).catch(() => undefined);
   write(QUEUE_KEY, listQueue().filter((q) => q.id !== id));
+  enqueue({ t: 'queue', id, del: true });
 }
+
+/** Días que un trabajo impreso queda en la cola antes de borrarse solo. */
+export const DONE_KEEP_DAYS = 7;
+export const isExpired = (q: QueueEntry, now = Date.now()) =>
+  q.done && !!q.doneAt && now - Date.parse(q.doneAt) > DONE_KEEP_DAYS * 24 * 60 * 60 * 1000;

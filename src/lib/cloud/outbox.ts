@@ -2,12 +2,12 @@
 // si se corta internet o se cierra la pestaña: se suben en la próxima sincronización.
 
 export interface Op {
-  /** Qué tipo de dato: plantilla o diseño. */
-  t: 'tpl' | 'design';
+  /** Qué tipo de dato: plantilla, diseño, trabajo de la cola o configuración de costos. */
+  t: 'tpl' | 'design' | 'queue' | 'costs';
   id: string;
   /** Borrado (si no, es alta o modificación). */
   del?: boolean;
-  /** Solo cambió el nombre: no hace falta volver a subir el marco. */
+  /** Solo cambiaron datos (nombre, estado): no hace falta volver a subir los archivos. */
   meta?: boolean;
 }
 

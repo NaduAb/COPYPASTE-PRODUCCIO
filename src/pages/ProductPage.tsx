@@ -12,6 +12,7 @@ import { formatWindow, polaroidWindow } from '../products/polaroids';
 import { FramingPhoto, PhotoFraming } from '../components/PhotoFraming';
 import type { PhotoAdjust } from '../lib/photoAdjust';
 import { PreflightCard } from '../components/PreflightCard';
+import { CostCard } from '../components/CostCard';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { SheetPreview } from '../components/SheetPreview';
 import { StatsBar } from '../components/StatsBar';
@@ -519,6 +520,17 @@ export function ProductPage({ product, initialSettings, notify, onManageDesigns 
               </button>
             </div>
           </div>
+          <CostCard
+            listo={plan.ok}
+            trabajo={{
+              productId: product.id,
+              formato: settings.sheet,
+              hojas: plan.layout.roll ? 0 : plan.layout.sheets,
+              caras: Math.max(1, plan.sides.length),
+              metros: plan.layout.roll ? plan.layout.meters : 0,
+              unidades: plan.units,
+            }}
+          />
         </div>
       </div>
     </>
